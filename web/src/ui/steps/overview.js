@@ -532,6 +532,11 @@ function renderAssayNode(parent, assay, onDownloadBenchCard) {
 
   appendLabeledNode(box, 'overview-node', readoutLine(assay.readout));
   appendLabeledNode(box, 'overview-node', `Modality: ${assay.modality || 'not answered yet'}`);
+  // The family is what decided which settings and checks apply, so Review
+  // states it next to the modality, as the Markdown and bench card do.
+  if (assay.acquisition && assay.acquisition.familyLabel) {
+    appendLabeledNode(box, 'overview-node', `Family: ${assay.acquisition.familyLabel}`);
+  }
   for (const setting of (assay.acquisition && assay.acquisition.settings) || []) {
     appendLabeledNode(box, 'overview-node', `${setting.label}: ${setting.value}`);
   }

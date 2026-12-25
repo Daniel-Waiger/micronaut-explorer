@@ -33,7 +33,7 @@ function cardHeading(level, text) {
 function channelsTable(panelRows) {
   const rows = Array.isArray(panelRows) ? panelRows : [];
   if (rows.length === 0) {
-    return '_No channels declared yet -- fill in the markers field or the structured panel on the Color panel step._';
+    return '_No channels declared yet -- fill in the Labels / contrast field or Panel assembly in the Acquisition section of the measurement._';
   }
   const lines = [
     '| Target | Fluorophore | Ex/Em (nm) | Detection filter (center/bandwidth nm) |',
@@ -72,7 +72,7 @@ function cardControlsSection(controls) {
     if (all.length === 0) return `_No controls recommended yet._\n\n${panelMessage}`;
     return [panelMessage, '', ...lines].join('\n');
   }
-  if (all.length === 0) return '_No controls recommended yet -- answer the readout and markers fields to see them._';
+  if (all.length === 0) return '_No controls recommended yet -- answer the readout and Labels / contrast fields to see them._';
   return lines.join('\n');
 }
 

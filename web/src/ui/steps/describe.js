@@ -8,7 +8,7 @@ import { buildProjectReview } from '../../engine/projectReview.js';
 import { createAdvicePanel } from '../advice.js';
 import { createProjectReview } from '../projectReview.js';
 import { renderFieldInterview } from '../fieldInterview.js';
-import { questionOptionGroups, rememberCustomOptions } from '../optionListWiring.js';
+import { canonicalListValue, questionOptionGroups, rememberCustomOptions } from '../optionListWiring.js';
 import { coerceAnswer } from '../questionControl.js';
 
 const MAX_DISMISSED_CANDIDATES = 50;
@@ -210,7 +210,7 @@ export function createDescribeStep(kb) {
           experience,
           optionGroupsFor: (question) => questionOptionGroups(question, kb, store.get()),
           onCommit(question, rawValue) {
-            const value = coerceAnswer(question, rawValue);
+            const value = canonicalListValue(question, coerceAnswer(question, rawValue), kb, store.get());
             // '' from a list-backed question is 'Not set': it clears the answer.
             if (value === '' && !question.optionList) return;
             if (value === null || value === undefined || (typeof value === 'number' && !Number.isFinite(value))) return;

@@ -59,7 +59,7 @@ import { loadQuestions, phaseQuestions } from '../../engine/interview.js';
 import { editTagFor } from '../../core/provenance.js';
 import { coerceAnswer } from '../questionControl.js';
 import { renderFieldInterview } from '../fieldInterview.js';
-import { questionOptionGroups, rememberCustomOptions } from '../optionListWiring.js';
+import { canonicalListValue, questionOptionGroups, rememberCustomOptions } from '../optionListWiring.js';
 import {
   ANTIBODY_CONJUGATION_MODES,
   CONJUGATION_LABELS,
@@ -768,7 +768,7 @@ export function createPanelStep(kb) {
           const seedBtn = document.createElement('button');
           seedBtn.type = 'button';
           seedBtn.className = 'copy-button';
-          seedBtn.textContent = 'Seed from markers field';
+          seedBtn.textContent = 'Seed from labels field';
           seedBtn.title = 'Create one channel per marker in the free-text field above, with a best-guess conjugation to correct.';
           seedBtn.addEventListener('click', () => {
             const seeded = seedChannelsFromMarkers({ entries }, kb.markersKb, kbMarker, shortId);
@@ -898,7 +898,7 @@ export function createPanelStep(kb) {
           const empty = document.createElement('p');
           empty.className = 'panel-empty';
           empty.textContent =
-            'No markers entered yet -- fill in the markers field on the Data plan step, or add a channel in Panel assembly below, to see a color panel here.';
+            'No labels entered yet -- fill in the Labels / contrast field above, or add a channel in Panel assembly below, to see a color panel here.';
           fluorophoresDerivedHost.appendChild(empty);
         } else if (panelState === 'no-markers-declared' && source === 'markers') {
           // A DECLARATION ("NONE", "N/A", "unstained", ...), not a typo -- see
@@ -907,7 +907,7 @@ export function createPanelStep(kb) {
           // answer was "there are no fluorophores in this assay."
           const declared = document.createElement('p');
           declared.className = 'panel-empty';
-          declared.textContent = 'This measurement declares no markers/fluorophores -- nothing for a color panel to check here.';
+          declared.textContent = 'This measurement declares no labels or fluorophores -- nothing for a color panel to check here.';
           fluorophoresDerivedHost.appendChild(declared);
         } else {
           const list = document.createElement('div');
@@ -942,7 +942,7 @@ export function createPanelStep(kb) {
             const knownCount = entries.filter((e) => e.state === 'known').length;
             const noFlags = document.createElement('p');
             noFlags.className = 'panel-empty';
-            const sourceSuffix = source === 'channels' ? ' (from Panel assembly)' : ' (from the Markers field)';
+            const sourceSuffix = source === 'channels' ? ' (from Panel assembly)' : ' (from the Labels / contrast field)';
             noFlags.textContent =
               knownCount > 0
                 ? `No spectral-proximity conflicts among ${knownCount} recognized fluorophore(s)${sourceSuffix}.`
@@ -1042,7 +1042,7 @@ export function createPanelStep(kb) {
           experience,
           optionGroupsFor: (question) => questionOptionGroups(question, kb, store.get()),
           onCommit: (question, raw) => {
-            const value = coerceAnswer(question, raw);
+            const value = canonicalListValue(question, coerceAnswer(question, raw), kb, store.get());
             const drafts = uncommittedDrafts(question);
             rememberCustomOptions(store, question, value, kb);
             const { path, slotKey } = scopeWrite(store.get(), question.field, assayId);

@@ -103,3 +103,14 @@ built app at the end.
 - The "Observational study" label and the Study map help examples.
 - Instrument-specific lists.
 - No version is cut; changelog entries go under `[Unreleased]`.
+
+## Outcome
+
+All 14 tasks landed first try (Sonnet executors). The orchestrator's review then
+compared the old and new engines on studies saved by the old app (identical
+except the two intended changes: no "unstained control" for SEM, no
+labels/magnification nag on a blank study), drove the built app with typed,
+hostile and switched-technique inputs, and fixed three things: a stale
+objective naming the file after a modality change; a modality typed in another
+case losing its advice; leftover "markers field" wording. Final counts: JS
+1154 passing, Python 88 passing, build succeeds. Follow-ups are in `TASKS.md`.

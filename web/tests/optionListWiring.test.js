@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createDomStub } from './domStub.js';
 import { realKb } from './fixtures.js';
-import { questionOptionGroups, rememberCustomOptions } from '../src/ui/optionListWiring.js';
+import { canonicalListValue, questionOptionGroups, rememberCustomOptions } from '../src/ui/optionListWiring.js';
 import { buildQuestionControl } from '../src/ui/questionControl.js';
 import { renderFieldInterview } from '../src/ui/fieldInterview.js';
 import { createPanelStep } from '../src/ui/steps/panel.js';
@@ -182,6 +182,39 @@ test('a custom modality brings up the family question, and choosing a family sho
   family.querySelectorAll('.field-commit')[0].click();
   assert.ok(labels().includes(labelOf(kb, 'objective')));
 }));
+
+test('a typed value that matches a listed item is stored in the listed spelling', () => withStub(() => {
+  // Found in review: typing "Confocal" under Add your own was stored verbatim.
+  // The family resolved, but the advice and checklist rules match the stored
+  // text exactly, so they silently stopped applying.
+  const { store, cell, kb } = mountPanel();
+  const modality = () => cell(labelOf(kb, 'modality'));
+  const type = (text) => {
+    const select = modality().querySelectorAll('select')[0];
+    select.value = '__other__';
+    select.dispatch('change');
+    modality().querySelectorAll('input')[0].value = text;
+    modality().querySelectorAll('.field-commit')[0].click();
+  };
+  type('  Confocal ');
+  assert.equal(store.get().assays[0].acquisition.modality, 'confocal');
+  assert.equal(store.get().customOptions.modality, undefined);
+  type('atomic force microscopy');
+  assert.equal(store.get().assays[0].acquisition.modality, 'AFM');
+  assert.equal(store.get().customOptions.modality, undefined);
+}));
+
+test('canonicalListValue leaves new items, multi values and plain questions alone', () => {
+  const kb = realKb();
+  const experiment = { customOptions: { objective: ['63x/1.4 Oil'] } };
+  const objective = listQ('objective');
+  assert.equal(canonicalListValue(objective, '63X', kb, experiment), '63x');
+  assert.equal(canonicalListValue(objective, '63x/1.4 oil', kb, experiment), '63x/1.4 Oil');
+  assert.equal(canonicalListValue(objective, '150x', kb, experiment), '150x');
+  assert.equal(canonicalListValue(objective, '', kb, experiment), '');
+  assert.deepEqual(canonicalListValue(listQ('lightSource', { type: 'multi' }), ['488 NM', 'x'], kb, experiment), ['488 nm', 'x']);
+  assert.equal(canonicalListValue({ id: 'notes', type: 'text' }, 'Confocal', kb, experiment), 'Confocal');
+});
 
 test('committing one field keeps the uncommitted edits in its siblings (lesson 46)', () => withStub(() => {
   const { store, cell, kb } = mountPanel('confocal');

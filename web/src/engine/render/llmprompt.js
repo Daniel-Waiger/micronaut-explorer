@@ -32,10 +32,10 @@
 import { renderJson } from './json.js';
 
 const PREAMBLE = [
-  'You are reviewing a microscopy experiment plan produced by Micronaut Planner.',
+  'You are reviewing an imaging or measurement experiment plan produced by Micronaut Planner.',
   'The JSON below is the complete plan: measurements, readouts, modality, design axes,',
-  'recommended controls (each with the reason it was recommended), the fluorophore',
-  'panel, and every planned filename.',
+  'acquisition settings, recommended controls (each with the reason it was recommended),',
+  'the fluorophore panel where the technique uses one, and every planned filename.',
   'A measurement is one observation or analysis used to answer the study question; some disciplines call it an assay.',
   'For compatibility, the machine-readable JSON keeps its measurements under the "assays" key.',
   '',
@@ -44,11 +44,11 @@ const PREAMBLE = [
   '  filter set, an instrument setting, a control, or a citation.',
   '- If something needed to answer is missing from the JSON, say that it is missing',
   '  and name it. Do not fill the gap with a plausible-sounding default.',
-  '- The spectral values in this plan are drafted from common published references',
-  '  and are NOT yet reviewed by a microscopy specialist. Treat exact peak numbers',
+  '- Any spectral values in this plan are drafted from common published references',
+  '  and are NOT yet reviewed by a specialist. Treat exact peak numbers',
   '  as approximate, and say so if an answer depends on one.',
   '- This is a planning aid, not a validated instrument model. Real acquisition',
-  '  settings must be confirmed at the microscope.',
+  '  settings must be confirmed at the instrument.',
 ].join('\n');
 
 const DECISION_TIER_LABELS = {
@@ -94,7 +94,7 @@ function renderOpenDecisions(decisions) {
 const SUGGESTED_QUESTIONS = [
   'What is missing from my controls for the claims this design could support?',
   'Is the replication structure adequate for the comparison I am actually making?',
-  'Which two channels in this panel are most likely to be confounded, and what would you change first?',
+  'Which acquisition setting or channel in this plan is most likely to confound the result, and what would you change first?',
   'If I could only run half of these conditions as a pilot, which half answers the most?',
 ];
 

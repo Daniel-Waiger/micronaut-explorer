@@ -191,7 +191,7 @@ export const designStep = {
     organismInput.className = 'field-input';
     organismInput.placeholder = 'e.g. mouse, HeLa cells, silicon wafer';
     organismInput.title =
-      'What organism or cell line this assay uses -- groups it with others on the same model system when you search later.';
+      'What organism, cell line or material this measurement uses -- groups it with others on the same system when you search later.';
     organismInput.addEventListener('input', () => {
       const { path, slotKey } = scopeWrite(store.get(), 'specimen.organism', assayId);
       const existingTag = store.get().provenance?.slots?.[slotKey]?.tag ?? null;

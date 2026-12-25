@@ -110,7 +110,7 @@ function buildPanelRows(channels, markersText, markerIndex, markersKb, spectra) 
  */
 function readoutMessageFor(state, readoutLabel, readoutRuleCount) {
   if (state === 'unanswered') {
-    return 'Readout not answered yet -- answer it on the Describe step to see readout-specific control guidance.';
+    return 'Readout not answered yet -- answer it in the Research brief to see readout-specific control guidance.';
   }
   if (state === 'unrecognized') {
     return 'No readout-specific control suggestions for this readout. List the controls it needs from your own protocol.';

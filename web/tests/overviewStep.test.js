@@ -211,3 +211,29 @@ test('Review prints a readout without specific suggestions exactly as typed', ()
     dom.restore();
   }
 });
+
+test('Review prints the technique family and each acquisition setting under the modality', () => {
+  const experiment = emptyExperiment();
+  experiment.assays[0].acquisition.modality = 'AFM';
+  experiment.assays[0].acquisition.settings = { probeMode: 'contact' };
+  const { dom, main } = mount(experiment);
+  try {
+    const lines = [...main.querySelectorAll('.overview-node')].map((n) => n.textContent);
+    const at = lines.indexOf('Modality: AFM');
+    assert.ok(at >= 0, lines.join(' | '));
+    assert.equal(lines[at + 1], 'Family: Scanning probe microscopy');
+    assert.equal(lines[at + 2], 'Imaging mode: contact');
+  } finally {
+    dom.restore();
+  }
+});
+
+test('Review prints no family line before a modality is chosen', () => {
+  const { dom, main } = mount(emptyExperiment());
+  try {
+    const lines = [...main.querySelectorAll('.overview-node')].map((n) => n.textContent);
+    assert.ok(!lines.some((line) => line.startsWith('Family:')), lines.join(' | '));
+  } finally {
+    dom.restore();
+  }
+});

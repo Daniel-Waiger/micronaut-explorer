@@ -155,3 +155,14 @@ Follow-ups:
 - list contents and technique families need a specialist's review
 - settings are generic, not tied to an instrument
 - web/manual pages still describe the old Acquisition page and the old checklist stage names
+- the Study map's readout box is free text; it does not offer the readout list or add to it
+- advice notes still match the stored modality text exactly and sit on pages chosen before the page reorganisation
+- Samples & design still says "add at least a control group" for a study with no comparison
+- the "ask your own LLM" prompt still calls its JSON "the complete plan"
+
+Found and fixed in the end-of-run review:
+
+- an objective saved under an earlier technique leaked into the filename after the modality changed
+- a modality typed in a different case ("Confocal") was stored verbatim and lost its advice; typed
+  values that match a list item are now stored in the list's spelling
+- fluorescence sections, the bench card and help text still said "markers field"
