@@ -176,18 +176,18 @@
 // before. The neutral object here is just the never-run-yet placeholder.
 /* CMA:EMBEDDED:BEGIN */
 const EMBEDDED = {
-  "run": "technique-neutral lists 2026-12-25",
+  "run": "spillover rule and open items 2026-12-25",
   "orchestrator": "Claude Fable",
-  "active_model": "Claude Fable",
-  "active_status": "done",
-  "phase": "Review complete",
+  "active_model": "Claude Sonnet",
+  "active_status": "running",
+  "phase": "W1 engine + small UI",
   "state_note": "",
   "current_task": null,
   "crit_title": "Open defects",
   "stats": [
     {
       "k": "JS tests",
-      "v": "1154 passed",
+      "v": "1156 passed",
       "tone": "ok"
     },
     {
@@ -199,220 +199,95 @@ const EMBEDDED = {
   "defects": [],
   "tasks": [
     {
-      "id": "T1",
+      "id": "SP1",
       "phase": "Batch 1",
-      "title": "Core: technique registry, family resolver, assay defaults",
-      "status": "done",
+      "title": "Engine: spillover verdict from detection bands and excitation, not peak distance",
+      "status": "running",
       "by": "Sonnet",
       "depends_on": [],
       "batch": 1
     },
     {
-      "id": "S1",
+      "id": "O1",
       "phase": "Batch 1",
-      "title": "KB: technique-neutral study checklist text and heading",
-      "status": "done",
+      "title": "Study map: the readout box offers the readout list",
+      "status": "running",
       "by": "Sonnet",
       "depends_on": [],
       "batch": 1
     },
     {
-      "id": "T2",
-      "phase": "Batch 2",
-      "title": "Option lists: knowledge pack, engine, study storage for user-added items",
-      "status": "done",
+      "id": "O3",
+      "phase": "Batch 1",
+      "title": "Samples & design: the groups hint follows the study's comparison structure",
+      "status": "running",
       "by": "Sonnet",
+      "depends_on": [],
+      "batch": 1
+    },
+    {
+      "id": "O5",
+      "phase": "Batch 1",
+      "title": "Filenames: warn when a decimal point is dropped from a label",
+      "status": "running",
+      "by": "Sonnet",
+      "depends_on": [],
+      "batch": 1
+    },
+    {
+      "id": "SP2",
+      "phase": "Batch 2",
+      "title": "Acquisition page: show the new spillover verdicts; plot and rule share one band",
+      "status": "pending",
+      "by": "queued",
       "depends_on": [
-        "T1"
+        "SP1"
       ],
       "batch": 2
     },
     {
-      "id": "T7",
+      "id": "O2",
       "phase": "Batch 2",
-      "title": "Design: 'replicates do not apply' as a recorded answer",
-      "status": "done",
-      "by": "Sonnet",
+      "title": "Advice: match the technique, not its spelling; notes sit beside the field that triggers them",
+      "status": "pending",
+      "by": "queued",
       "depends_on": [
-        "T1"
+        "O3"
       ],
       "batch": 2
     },
     {
-      "id": "T3",
-      "phase": "Batch 3",
-      "title": "UI controls: list-backed select with 'Add your own', and a real multi-select",
-      "status": "done",
-      "by": "Sonnet",
+      "id": "O4",
+      "phase": "Batch 2",
+      "title": "Exports carry the study context, and the LLM prompt says what its JSON contains",
+      "status": "pending",
+      "by": "queued",
       "depends_on": [
-        "T2"
+        "O5"
+      ],
+      "batch": 2
+    },
+    {
+      "id": "O6",
+      "phase": "Batch 3",
+      "title": "User manual: describe the app as it now behaves",
+      "status": "pending",
+      "by": "queued",
+      "depends_on": [
+        "SP2",
+        "O2",
+        "O4"
       ],
       "batch": 3
-    },
-    {
-      "id": "T2b",
-      "phase": "Batch 3",
-      "title": "Settings: manage your own list items",
-      "status": "done",
-      "by": "Sonnet",
-      "depends_on": [
-        "T2"
-      ],
-      "batch": 3
-    },
-    {
-      "id": "T4a",
-      "phase": "Batch 4",
-      "title": "Question bank: modality first, per-family setting lists, technique facts in askWhen",
-      "status": "done",
-      "by": "Sonnet",
-      "depends_on": [
-        "T3"
-      ],
-      "batch": 4
-    },
-    {
-      "id": "T4b",
-      "phase": "Batch 5",
-      "title": "Acquisition page: grouped lists, custom items remembered",
-      "status": "done",
-      "by": "Sonnet",
-      "depends_on": [
-        "T4a",
-        "T2b"
-      ],
-      "batch": 5
-    },
-    {
-      "id": "T5",
-      "phase": "Batch 6",
-      "title": "Fluorophore sections, spillover gate and stain controls follow the technique",
-      "status": "done",
-      "by": "Sonnet",
-      "depends_on": [
-        "T4b"
-      ],
-      "batch": 6
-    },
-    {
-      "id": "T6",
-      "phase": "Batch 7",
-      "title": "Filenames: label and magnification tokens follow the technique; magnification normalised",
-      "status": "done",
-      "by": "Sonnet",
-      "depends_on": [
-        "T5"
-      ],
-      "batch": 7
-    },
-    {
-      "id": "T8",
-      "phase": "Batch 8",
-      "title": "Readout: generic extendable list, shown plainly",
-      "status": "done",
-      "by": "Sonnet",
-      "depends_on": [
-        "T6"
-      ],
-      "batch": 8
-    },
-    {
-      "id": "T10",
-      "phase": "Batch 9",
-      "title": "Review and exports show the technique family and acquisition settings",
-      "status": "done",
-      "by": "Sonnet",
-      "depends_on": [
-        "T8"
-      ],
-      "batch": 9
-    },
-    {
-      "id": "T9",
-      "phase": "Batch 10",
-      "title": "Neutral wording sweep",
-      "status": "done",
-      "by": "Sonnet",
-      "depends_on": [
-        "T10"
-      ],
-      "batch": 10
-    },
-    {
-      "id": "T11",
-      "phase": "Batch 10",
-      "title": "Docs: changelogs, README, TASKS for the technique-neutral run",
-      "status": "done",
-      "by": "Sonnet",
-      "depends_on": [
-        "T10"
-      ],
-      "batch": 10
     }
   ],
   "log": [
     {
-      "time": "11:15:42",
-      "msg": "Plan written; W1 dispatched (T1, S1)"
-    },
-    {
-      "time": "11:18:24",
-      "msg": "S1 reported done; orchestrator check at wave end"
-    },
-    {
-      "time": "11:19:57",
-      "msg": "W1 checked and committed; W2 dispatched (T2, T7)"
-    },
-    {
-      "time": "11:24:58",
-      "msg": "T2 checked and committed; T3 and T2b dispatched while T7 finishes"
-    },
-    {
-      "time": "11:25:53",
-      "msg": "T7 checked and committed (CSS rides with T3)"
-    },
-    {
-      "time": "11:26:24",
-      "msg": "T2b checked and committed"
-    },
-    {
-      "time": "11:30:15",
-      "msg": "W3 checked and committed; T4a dispatched"
-    },
-    {
-      "time": "11:33:39",
-      "msg": "T4a reported done (commits with T4b); T4b dispatched"
-    },
-    {
-      "time": "11:39:00",
-      "msg": "W4 checked (screenshots read) and committed; T5 dispatched"
-    },
-    {
-      "time": "11:42:26",
-      "msg": "T5 checked and committed; T6 dispatched"
-    },
-    {
-      "time": "11:45:50",
-      "msg": "T6 checked and committed; T8 dispatched. Review note: gate objective->magnification fill on families that ask for an objective"
-    },
-    {
-      "time": "11:51:41",
-      "msg": "T8 checked and committed; T10 dispatched"
-    },
-    {
-      "time": "11:57:24",
-      "msg": "T10 checked and committed; T9 and T11 dispatched. Owner: push and open a PR after the review"
-    },
-    {
-      "time": "12:00:55",
-      "msg": "All 14 tasks committed; orchestrator review started"
-    },
-    {
-      "time": "12:06:57",
-      "msg": "Orchestrator review done: old-vs-new engine comparison on legacy saves, adversarial browser pass; 3 defects fixed (stale objective, typed-case modality, leftover wording)"
+      "time": "12:57:28",
+      "msg": "Plan written; W1 dispatched (SP1, O1, O3, O5)"
     }
   ],
-  "snapshot_at": "2026-12-25 12:06"
+  "snapshot_at": "2026-12-25 12:57"
 };
 /* CMA:EMBEDDED:END */
 
