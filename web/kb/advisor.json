@@ -59,7 +59,7 @@
       "kind": "pitfall",
       "concept": "spectral spillover",
       "title": "Overlapping emission spectra need sequential scanning, not simultaneous",
-      "body": "Simultaneous multi-laser scanning is faster but lets bleed-through between channels with overlapping emission masquerade as real colocalization. This works for dyes that are separable by excitation; if excitation peaks are also close, scanning sequentially will not separate them and the excitation-proximity warning applies instead. If your markers' emission spectra overlap but their excitation peaks do not, scan sequentially, one laser line at a time.",
+      "body": "Simultaneous multi-laser scanning is faster but lets bleed-through between channels with overlapping emission masquerade as real colocalization. This works for dyes that are separable by excitation; if excitation peaks are also close, scanning sequentially will not separate them, and the spillover estimate on this page marks the pair as blocking instead. If your markers' emission spectra overlap but their excitation peaks do not, scan sequentially, one laser line at a time.",
       "when": { "in": ["acquisition.modality", ["confocal", "spinning-disk confocal"]] },
       "priority": 30
     },
