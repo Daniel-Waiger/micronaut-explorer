@@ -518,3 +518,84 @@ test('B4 retry: deleting the active groupless measurement re-enables the copy bu
     restore();
   }
 });
+
+// ------------------------------------------------ O3: empty-groups hint
+const GROUPS_HINT_BY_MODE = {
+  groups: 'No groups yet -- add at least a control group to start.',
+  observational: 'This study does not compare groups, so this can stay empty. Add groups here only if this measurement compares conditions after all.',
+  'not-decided': 'No groups yet. If this study compares conditions, add at least a control group; if it does not, say so on the Study map.',
+};
+
+function emptyGroupsHintTexts(host) {
+  const known = Object.values(GROUPS_HINT_BY_MODE);
+  return host.querySelectorAll('p').map((p) => p.textContent).filter((text) => known.includes(text));
+}
+
+function renderDesignFor(experiment) {
+  const stub = createDomStub();
+  stub.install();
+  const store = createStore(experiment);
+  const host = document.createElement('div');
+  const handle = designStep.render(host, store, { advisor: [], router: null });
+  return { stub, store, host, handle };
+}
+
+for (const [mode, sentence] of Object.entries(GROUPS_HINT_BY_MODE)) {
+  test(`O3: with no groups, comparisonMode "${mode}" shows its own empty-groups hint`, () => {
+    const experiment = emptyExperiment();
+    experiment.studyContext.comparisonMode = mode;
+    const { stub, host } = renderDesignFor(experiment);
+    try {
+      assert.deepEqual(emptyGroupsHintTexts(host), [sentence]);
+    } finally {
+      stub.restore();
+    }
+  });
+}
+
+test('O3: a study saved without studyContext shows the not-decided hint, raw or migrated', () => {
+  const saved = emptyExperiment();
+  delete saved.studyContext;
+  for (const experiment of [saved, migrate(JSON.parse(JSON.stringify(saved)))]) {
+    const { stub, host } = renderDesignFor(experiment);
+    try {
+      assert.deepEqual(emptyGroupsHintTexts(host), [GROUPS_HINT_BY_MODE['not-decided']]);
+    } finally {
+      stub.restore();
+    }
+  }
+});
+
+test('O3: with at least one group no empty-groups hint is shown, in every mode', () => {
+  for (const mode of Object.keys(GROUPS_HINT_BY_MODE)) {
+    const experiment = emptyExperiment();
+    experiment.studyContext.comparisonMode = mode;
+    experiment.assays[0].design.groups.levels = ['CTL'];
+    const { stub, host } = renderDesignFor(experiment);
+    try {
+      assert.deepEqual(emptyGroupsHintTexts(host), [], mode);
+    } finally {
+      stub.restore();
+    }
+  }
+});
+
+test('O3: refresh() repaints the empty-groups hint after the comparison mode changes, keeping the group rows untouched', () => {
+  const experiment = emptyExperiment();
+  experiment.studyContext.comparisonMode = 'groups';
+  const { stub, store, host, handle } = renderDesignFor(experiment);
+  try {
+    store.setPath('studyContext.comparisonMode', 'observational', 'user');
+    handle.refresh();
+    assert.deepEqual(emptyGroupsHintTexts(host), [GROUPS_HINT_BY_MODE.observational]);
+
+    host.querySelectorAll('button').find((b) => b.textContent === 'Add group').click();
+    const rowInput = host.querySelectorAll('input.factor-levels')[0];
+    store.setPath('studyContext.comparisonMode', 'not-decided', 'user');
+    handle.refresh();
+    assert.equal(host.querySelectorAll('input.factor-levels')[0], rowInput, 'row DOM not rebuilt');
+    assert.deepEqual(emptyGroupsHintTexts(host), []);
+  } finally {
+    stub.restore();
+  }
+});

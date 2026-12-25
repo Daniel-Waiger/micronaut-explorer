@@ -390,9 +390,24 @@ export const designStep = {
     conditionsTable.className = 'conditions-table';
     main.appendChild(conditionsTable);
 
+    // The empty-groups hint follows the study's comparison structure (set on
+    // the Study map). Kept as a reference so refresh() can re-word it without
+    // rebuilding groupsList.
+    let emptyGroupsHint = null;
+
+    function emptyGroupsText() {
+      const mode = store.get().studyContext?.comparisonMode;
+      if (mode === 'groups') return 'No groups yet -- add at least a control group to start.';
+      if (mode === 'observational') {
+        return 'This study does not compare groups, so this can stay empty. Add groups here only if this measurement compares conditions after all.';
+      }
+      return 'No groups yet. If this study compares conditions, add at least a control group; if it does not, say so on the Study map.';
+    }
+
     function renderGroups() {
       const levels = currentDesign().groups?.levels || [];
       groupsList.textContent = '';
+      emptyGroupsHint = null;
 
       levels.forEach((level, index) => {
         const row = document.createElement('div');
@@ -437,8 +452,9 @@ export const designStep = {
       if (levels.length === 0) {
         const empty = document.createElement('p');
         empty.className = 'proposals-empty';
-        empty.textContent = 'No groups yet -- add at least a control group to start.';
+        empty.textContent = emptyGroupsText();
         groupsList.appendChild(empty);
+        emptyGroupsHint = empty;
       }
     }
 
@@ -723,6 +739,7 @@ export const designStep = {
 
     function refresh() {
       syncScalarInputs();
+      if (emptyGroupsHint) emptyGroupsHint.textContent = emptyGroupsText();
       renderConditions();
     }
 
