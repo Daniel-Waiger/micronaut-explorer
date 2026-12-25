@@ -20,10 +20,12 @@ import {
 import {
   finalizeFields,
   normalizeFields,
+  normalizeMagnificationToken,
   renderName,
   sanitizationLossIssue,
   sanitizationLossIssues,
 } from './naming.js';
+import { namingConfigForView } from './namingConfig.js';
 import { assayView } from '../core/assay.js';
 
 // The extension every planned name inherits. The planner names files that do
@@ -45,6 +47,11 @@ const PLAN_SOURCE_NAME = 'experiment.tif';
  * always wins, and nothing is copied into the store, so the provenance gate
  * (core/provenance.js) is neither consulted nor bypassed. A user who
  * deliberately types a different modality into the Name builder keeps it.
+ *
+ * Magnification works the same way: a blank box takes the chosen objective
+ * ('63x/1.4 oil' -> 'X63'), and a typed value that can be normalised
+ * ('20000x') is rendered in its filename form. Anything else stays as typed,
+ * so validation still reports it.
  */
 export function effectiveNamingFields(experiment) {
   const naming = (experiment && experiment.naming) || {};
@@ -52,6 +59,10 @@ export function effectiveNamingFields(experiment) {
   const acquisition = (experiment && experiment.acquisition) || {};
   if (!fields.modality && acquisition.modality) {
     fields.modality = acquisition.modality;
+  }
+  const magnification = normalizeMagnificationToken(fields.magnification || acquisition.objective);
+  if (magnification) {
+    fields.magnification = magnification;
   }
   return fields;
 }
@@ -205,7 +216,8 @@ export function studyNameIssues(experiment, config, baseTemplate) {
   const byBaseName = new Map(); // base name -> [assay labels]
   assays.forEach((assay, index) => {
     const view = assayView(experiment, assay.id);
-    const finalized = finalizeFields(PLAN_SOURCE_NAME, effectiveNamingFields(view), config);
+    const viewConfig = namingConfigForView(view, config);
+    const finalized = finalizeFields(PLAN_SOURCE_NAME, effectiveNamingFields(view), viewConfig);
     const base = renderName(finalized, baseConfig);
     // Same fallback every other assay-list surface uses (ui/shell.js's
     // switcher, ui/steps/study.js's list): a raw shortId would be

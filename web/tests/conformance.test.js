@@ -291,3 +291,19 @@ test('the same markers under confocal, or with no technique chosen, still raise 
     assert.equal(report.readiness, 'blocked', modality);
   }
 });
+
+test('blank measurement: labels and magnification are only "not answered" where they apply', () => {
+  const unanswered = (modality) => {
+    const experiment = emptyExperiment();
+    experiment.assays[0].acquisition.modality = modality;
+    const report = checkConformance(experiment, realKb(), NAMING_CONFIG, BASE_TEMPLATE);
+    return report.assays[0].issues
+      .filter((i) => i.field === 'markers' || i.field === 'magnification')
+      .map((i) => `${i.field}:${i.section}`)
+      .sort();
+  };
+  assert.deepEqual(unanswered('confocal'), ['magnification:incomplete', 'markers:incomplete']);
+  assert.deepEqual(unanswered('brightfield'), ['magnification:incomplete']);
+  assert.deepEqual(unanswered('AFM'), []);
+  assert.deepEqual(unanswered(''), []);
+});

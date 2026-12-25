@@ -13,6 +13,7 @@ import {
   repairReservedStem,
   sanitizationLossIssues,
   sanitizeToken,
+  normalizeMagnificationToken,
 } from '../src/engine/naming.js';
 
 function defaultConfig() {
@@ -420,4 +421,24 @@ test('a name made only of emoji or punctuation is a TOTAL loss and always errors
     assert.equal(issues[0].severity, 'error');
   }
   assert.deepEqual(sanitizationLossIssues({ sample: 'G1/G2' }, config), [], 'partial punctuation loss stays silent');
+});
+
+test('normalizeMagnificationToken: objective and typed forms become the filename token', () => {
+  const table = [
+    ['63x', 'X63'], ['63X', 'X63'], ['x63', 'X63'], ['X63', 'X63'], ['63', 'X63'],
+    ['63x/1.4 oil', 'X63'], ['Plan-Apo 63x oil', 'X63'], ['10x/0.3', 'X10'],
+    ['2.5x', 'X2P5'], ['X2P5', 'X2P5'], ['63.0x', 'X63'], ['5x', 'X5'],
+    ['20000x', 'X20000'], ['20,000x', 'X20000'],
+    ['NA 1.4', null], ['abc', null], ['', null], ['512x512', null], ['512 x 512', null],
+    ['X1234567', null], [undefined, null], [null, null],
+  ];
+  for (const [raw, expected] of table) {
+    assert.equal(normalizeMagnificationToken(raw), expected, `input ${String(raw)}`);
+  }
+});
+
+test('an omitted token at the end of a template with no extension leaves no trailing separator', () => {
+  const config = { template: '{date}_{markers}_{magnification}' };
+  assert.equal(renderName({ date: 'D', markers: '', magnification: '' }, config), 'D');
+  assert.equal(renderName({ date: 'D', markers: '', magnification: 'X5' }, config), 'D_X5');
 });

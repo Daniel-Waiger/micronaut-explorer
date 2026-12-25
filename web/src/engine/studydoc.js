@@ -25,6 +25,7 @@
 import { assayView } from '../core/assay.js';
 import { conditionIssues, designReplicatesNotApplicable, expandConditions } from './conditions.js';
 import { effectiveNamingFields, planFilenames, studyNameIssues } from './plan.js';
+import { namingConfigForView } from './namingConfig.js';
 import { readoutState, resolveReadoutCanonical, selectControls } from './controls.js';
 import { buildLadder } from './stages.js';
 import { derivePanelFacts, resolveMarkerToken, resolvePanel } from './spectra.js';
@@ -157,7 +158,7 @@ export function buildStudyDocument(experiment, kb, config, baseTemplate) {
     const design = view.design || {};
     const conditions = expandConditions(design);
     const designIssues = conditionIssues(design);
-    const filenamePlan = planFilenames(view, config);
+    const filenamePlan = planFilenames(view, namingConfigForView(view, config));
 
     const rState = readoutState(view.readoutText, readouts);
     // Resolve the canonical id from the TEXT `readoutState` just matched.

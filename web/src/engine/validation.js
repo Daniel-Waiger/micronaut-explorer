@@ -28,7 +28,7 @@ export const DEFAULT_PROFILE = {
   // NAMING_CONFIG default sentinel 'UNKNOWN' as an invalid sample. See
   // docs/plans/planner-web -- zen-planner, Phase 0.
   samplePattern: '^[A-Za-z]{3}\\d{2}$',
-  magnificationPattern: '^X\\d{2,3}$',
+  magnificationPattern: '^X\\d{1,6}(P\\d{1,3})?$',
   notesPattern: '^[A-Za-z0-9_-]+$',
   unknownMarkerPolicy: 'warn',
 };
@@ -138,7 +138,7 @@ export function validateFields(fields, profile) {
   // 'UNKNOWN' (NAMING_CONFIG's own default sentinel, ui/steps/naming.js) is
   // deliberately NOT validated here: only a value the user actually typed
   // is checked, so the placeholder default is never flagged as an error
-  // before the user has entered anything.
+  // before the user has entered anything. Magnification follows the same rule.
   const sample = String(fields.sample ?? '');
   if (sample && sample !== 'UNKNOWN' && !compileFullMatch(profile.samplePattern).test(sample)) {
     issues.push(
@@ -152,12 +152,12 @@ export function validateFields(fields, profile) {
   }
 
   const magnification = String(fields.magnification ?? '');
-  if (magnification && !compileFullMatch(profile.magnificationPattern).test(magnification)) {
+  if (magnification && magnification !== 'UNKNOWN' && !compileFullMatch(profile.magnificationPattern).test(magnification)) {
     issues.push(
       validationIssue(
         'magnification',
         `'${magnification}' isn't a valid magnification -- it should be the letter X followed by ` +
-          `2-3 digits, like X40 or X100. (Expected pattern: ${profile.magnificationPattern})`,
+          `the number, like X63 or X20000. (Expected pattern: ${profile.magnificationPattern})`,
         'error'
       )
     );

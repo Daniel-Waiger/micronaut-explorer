@@ -4,7 +4,7 @@ import { validateTargetPath } from '../../engine/validation.js';
 import { effectiveNamingFields, planFilenames } from '../../engine/plan.js';
 import { createAdvicePanel } from '../advice.js';
 import { assayView, scopeWrite } from '../../core/assay.js';
-import { BASE_TEMPLATE, NAMING_CONFIG } from '../../engine/namingConfig.js';
+import { BASE_TEMPLATE, namingConfigForView } from '../../engine/namingConfig.js';
 import { appendStepHeading } from '../stepHeading.js';
 
 // Exported so ui/steps/study.js's group-vocabulary input parses its
@@ -28,12 +28,10 @@ export function parseLevels(text) {
  * the per-row filenames below actually embed.
  */
 function baseNameFor(store, assayId) {
-  const finalized = finalizeFields(
-    'experiment.tif',
-    effectiveNamingFields(assayView(store.get(), assayId)),
-    NAMING_CONFIG
-  );
-  return renderName(finalized, { ...NAMING_CONFIG, template: BASE_TEMPLATE });
+  const view = assayView(store.get(), assayId);
+  const config = namingConfigForView(view);
+  const finalized = finalizeFields('experiment.tif', effectiveNamingFields(view), config);
+  return renderName(finalized, { ...config, template: BASE_TEMPLATE });
 }
 
 export const designStep = {
@@ -588,7 +586,8 @@ export const designStep = {
 
       // The SAME planner the Name builder renders its table from, so the two
       // steps cannot drift: one implementation, two views of it.
-      const planned = planFilenames(assayView(store.get(), assayId), NAMING_CONFIG);
+      const view = assayView(store.get(), assayId);
+      const planned = planFilenames(view, namingConfigForView(view));
       if (planned.length === 0) {
         // With zero factors AND zero group levels this design still expands to
         // exactly one unconditioned row (see conditions.js), so an empty

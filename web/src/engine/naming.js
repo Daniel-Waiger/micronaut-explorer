@@ -240,6 +240,28 @@ export function compoundExt(name) {
 }
 
 /**
+ * The filename form of a magnification: 'X' + the number, a decimal point
+ * written as 'P' ('2.5x' -> 'X2P5'). Accepts a value that is only a number
+ * ('63', 'x63', '63x'), or text holding a number written against an x
+ * ('Plan-Apo 63x/1.4 oil'). Anything else ('NA 1.4', '512 x 512') -> null.
+ */
+export function normalizeMagnificationToken(raw) {
+  if (typeof raw !== 'string' && typeof raw !== 'number') return null;
+  // '20,000x' -> '20000x'
+  const text = String(raw).trim().replace(/(\d),(?=\d{3}(?!\d))/g, '$1');
+  const whole = /^(?:x\s*(\d+(?:[.p]\d+)?)|(\d+(?:[.p]\d+)?)(?:\s*[x\u00d7])?|\u00d7\s*(\d+(?:\.\d+)?))$/i;
+  const attached = /(?<![\w.,])(?:(\d+(?:\.\d+)?)[x\u00d7](?![A-Za-z0-9])|[x\u00d7](\d+(?:\.\d+)?)(?![\w.]))/i;
+  const match = whole.exec(text) || attached.exec(text);
+  if (!match) return null;
+  const [integer, fraction = ''] = match.slice(1).find((group) => group !== undefined).split(/[.p]/i);
+  const digits = integer.replace(/^0+(?=\d)/, '');
+  const decimals = fraction.replace(/0+$/, '');
+  if (digits.length > 6 || decimals.length > 3) return null;
+  if (digits === '0' && !decimals) return null;
+  return decimals ? `X${digits}P${decimals}` : `X${digits}`;
+}
+
+/**
  * Merge defaults with extracted fields, attach the extension, and
  * normalize.
  *
@@ -276,6 +298,9 @@ export function renderName(fields, config) {
   // of it). Harmless today -- {date} leads and is required -- but a filename
   // must never begin with '_' if the template is ever reordered.
   rawName = rawName.replace(/^_+/, '');
+  // Likewise at the very END, for a template with no {ext} (BASE_TEMPLATE)
+  // whose last token was omitted.
+  rawName = rawName.replace(/_+$/, '');
 
   // Reject/repair Windows reserved device names as the filename STEM --
   // "CON.tif" is unusable on Windows exactly like bare "CON" is. Split off

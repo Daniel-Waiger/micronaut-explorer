@@ -11,7 +11,9 @@
 // duplicate of both constants (nothing asserted the two stayed in sync) --
 // tests now import this module directly, same as the app does.
 //
-// Leaf module: import nothing.
+// Imports only core/.
+
+import { resolveTechnique } from '../core/technique.js';
 
 // Interim defaults until the P1 knowledge pack supplies a real profile and
 // per-lab naming config -- mirrors microscopy_naming_assistant's
@@ -26,7 +28,8 @@
 // {group}/{biorep}/{techrep}/{notes} are OPTIONAL: an experiment with no
 // groups, or no technical replicates (common for SEM/TEM/Raman), omits that
 // token entirely rather than padding the name with a placeholder -- see
-// engine/naming.js's optionalFields handling.
+// engine/naming.js's optionalFields handling. Which further tokens are
+// optional depends on the technique: see namingConfigForView below.
 export const NAMING_CONFIG = {
   template:
     '{date}_{modality}_{exptype}_{markers}_{magnification}_{group}_{sample}_{biorep}_{techrep}_{notes}{ext}',
@@ -61,3 +64,23 @@ export const NAMING_CONFIG = {
 // Rendering it through renderName with this template yields no extension
 // (fields.ext won't match the tail), which is what we want for a stem.
 export const BASE_TEMPLATE = '{date}_{modality}_{exptype}_{markers}_{magnification}';
+
+/**
+ * The naming config for ONE measurement. Label and magnification tokens are
+ * required only where they apply: fluorescence keeps `base` itself,
+ * label-free light makes markers optional, and every other technique
+ * (including none chosen yet) makes markers and magnification optional.
+ * A typed value always renders. `base` is never mutated.
+ */
+export function namingConfigForView(view, base = NAMING_CONFIG) {
+  const { kind } = resolveTechnique(view && view.acquisition);
+  if (kind === 'fluorescence') return base;
+  const relaxed = kind === 'light-label-free' ? ['markers'] : ['markers', 'magnification'];
+  const defaults = { ...base.defaults };
+  for (const field of relaxed) delete defaults[field];
+  return {
+    ...base,
+    defaults,
+    optionalFields: [...new Set([...(base.optionalFields || []), ...relaxed])],
+  };
+}

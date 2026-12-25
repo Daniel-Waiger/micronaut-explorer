@@ -5,6 +5,7 @@ import { assayView } from '../core/assay.js';
 import { conditionIssues } from './conditions.js';
 import { effectiveNamingFields, planFilenames, studyNameIssues } from './plan.js';
 import { finalizeFields } from './naming.js';
+import { namingConfigForView } from './namingConfig.js';
 import { DEFAULT_PROFILE, validateFields, validateTargetPath } from './validation.js';
 import { flagPanelOverlaps, resolveMeasurementFluorophores } from './spectra.js';
 import { normalizeSpilloverAcks } from './panelAssembly.js';
@@ -102,8 +103,9 @@ export function checkConformance(experiment, kb, config, baseTemplate) {
     const issues = [];
 
     issues.push(...tagged(conditionIssues(design), 'design'));
-    const finalized = finalizeFields('experiment.tif', effectiveNamingFields(view), config);
-    const incomplete = defaultPlaceholderIssues(finalized, config);
+    const viewConfig = namingConfigForView(view, config);
+    const finalized = finalizeFields('experiment.tif', effectiveNamingFields(view), viewConfig);
+    const incomplete = defaultPlaceholderIssues(finalized, viewConfig);
     const namingErrors = splitNamingIssues(validateFields(finalized, DEFAULT_PROFILE), incomplete);
     issues.push(...tagged(namingErrors, 'naming'));
     issues.push(...tagged(incomplete, 'incomplete'));
@@ -116,7 +118,7 @@ export function checkConformance(experiment, kb, config, baseTemplate) {
     // deduped like the path-length warnings just above, so Review sees the
     // exact same message Design shows.
     const sanitizationMessages = new Map();
-    for (const entry of planFilenames(view, config)) {
+    for (const entry of planFilenames(view, viewConfig)) {
       if (!entry.filename) continue;
       for (const issue of validateTargetPath(entry.filename)) {
         pathMessages.set(issue.message, issue);

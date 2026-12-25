@@ -35,7 +35,7 @@ import {
   measurementStatus,
   measurementStatusLabel,
 } from '../../engine/measurementStatus.js';
-import { BASE_TEMPLATE, NAMING_CONFIG } from '../../engine/namingConfig.js';
+import { BASE_TEMPLATE, NAMING_CONFIG, namingConfigForView } from '../../engine/namingConfig.js';
 
 // One row matches a query when any of the things a person would actually
 // search by contains it. Deliberately not fuzzy: a surprising near-match in a
@@ -86,12 +86,10 @@ function registrySelect(parent, { label, options, onChange }) {
  * flattened together, even though each is module-private in source.
  */
 function studyAssayBaseName(store, assayId) {
-  const finalized = finalizeFields(
-    'experiment.tif',
-    effectiveNamingFields(assayView(store.get(), assayId)),
-    NAMING_CONFIG
-  );
-  return renderName(finalized, { ...NAMING_CONFIG, template: BASE_TEMPLATE });
+  const view = assayView(store.get(), assayId);
+  const config = namingConfigForView(view);
+  const finalized = finalizeFields('experiment.tif', effectiveNamingFields(view), config);
+  return renderName(finalized, { ...config, template: BASE_TEMPLATE });
 }
 
 function measurementReadout(assay) {

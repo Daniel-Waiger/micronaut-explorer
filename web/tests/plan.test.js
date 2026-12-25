@@ -18,6 +18,8 @@ import { renderCsv } from '../src/engine/render/csv.js';
 import { renderMarkdown } from '../src/engine/render/markdown.js';
 import { renderJson } from '../src/engine/render/json.js';
 import { finalizeFields, renderName } from '../src/engine/naming.js';
+import { namingConfigForView } from '../src/engine/namingConfig.js';
+import { DEFAULT_PROFILE, validateFields } from '../src/engine/validation.js';
 
 // Mirrors ui/steps/naming.js's BASE_TEMPLATE, same reason planConfig() below
 // mirrors NAMING_CONFIG as a local literal rather than an import.
@@ -410,4 +412,70 @@ test('R4-02: a full study document (issue text/exports) with an undated measurem
   }
   assert.ok(csv.includes(filename), 'CSV manifest carries the same UNKNOWN-dated filename');
   assert.ok(markdown.includes(filename), 'Markdown export carries the same UNKNOWN-dated filename');
+});
+
+// --- technique-dependent filename tokens -----------------------------------
+
+function techniqueView(modality, fields = {}, objective = '') {
+  return experimentWith({ fields, acquisition: { modality, objective } });
+}
+
+test('namingConfigForView: fluorescence returns the base config itself', () => {
+  const view = techniqueView('confocal');
+  assert.equal(namingConfigForView(view, NAMING_CONFIG), NAMING_CONFIG);
+  assert.equal(namingConfigForView(view), NAMING_CONFIG);
+});
+
+test('namingConfigForView: labels/magnification become optional per family, without mutating the base', () => {
+  const base = Object.freeze({
+    ...NAMING_CONFIG,
+    defaults: Object.freeze({ ...NAMING_CONFIG.defaults }),
+    optionalFields: Object.freeze([...NAMING_CONFIG.optionalFields]),
+  });
+  for (const modality of ['AFM', 'SEM', 'Raman', 'my own method', '']) {
+    const config = namingConfigForView(techniqueView(modality), base);
+    for (const field of ['markers', 'magnification']) {
+      assert.ok(!(field in config.defaults), `${modality}: ${field} has no default`);
+      assert.ok(config.optionalFields.includes(field), `${modality}: ${field} optional`);
+    }
+  }
+  const labelFree = namingConfigForView(techniqueView('brightfield'), base);
+  assert.ok(labelFree.optionalFields.includes('markers'));
+  assert.ok(!labelFree.optionalFields.includes('magnification'));
+  assert.equal(labelFree.defaults.magnification, 'UNKNOWN');
+  assert.equal(base.defaults.markers, 'UNKNOWN');
+  assert.equal(base.optionalFields.length, 4);
+});
+
+test('planFilenames: a blank AFM name has three UNKNOWN placeholders and no doubled separator', () => {
+  const view = techniqueView('AFM');
+  const [entry] = planFilenames(view, namingConfigForView(view, NAMING_CONFIG));
+  assert.equal(entry.filename, 'UNKNOWN_AFM_UNKNOWN_UNKNOWN.tif');
+  const typed = techniqueView('AFM', { markers: 'gold' });
+  const [withMarker] = planFilenames(typed, namingConfigForView(typed, NAMING_CONFIG));
+  assert.equal(withMarker.filename, 'UNKNOWN_AFM_UNKNOWN_GOLD_UNKNOWN.tif');
+});
+
+test('effectiveNamingFields: magnification comes from the objective or the normalised typed value', () => {
+  const effective = (magnification, objective = '') =>
+    effectiveNamingFields(techniqueView('confocal', { magnification }, objective)).magnification;
+  assert.equal(effective('', '63x/1.4 oil'), 'X63');
+  assert.equal(effective('40x', '63x'), 'X40');
+  assert.equal(effective('X100', '63x'), 'X100');
+  assert.equal(effective('abc', '63x'), 'abc');
+  const bad = validateFields({ magnification: 'ABC' }, DEFAULT_PROFILE);
+  assert.equal(bad.length, 1);
+});
+
+test('validateFields: widened magnification format, and the placeholder is never invalid', () => {
+  const issues = (magnification) => validateFields({ magnification }, DEFAULT_PROFILE);
+  for (const ok of ['X5', 'X63', 'X2P5', 'X20000', 'UNKNOWN']) assert.deepEqual(issues(ok), [], ok);
+  for (const bad of ['X', 'X1234567', '63X']) assert.equal(issues(bad).length, 1, bad);
+});
+
+test('studyNameIssues uses each measurement\'s own naming config', () => {
+  const experiment = studyWithAssays([{ date: '2026-01-01' }, { date: '2026-01-01' }]);
+  for (const assay of experiment.assays) assay.acquisition.modality = 'AFM';
+  const [issue] = studyNameIssues(experiment, NAMING_CONFIG, REAL_BASE_TEMPLATE);
+  assert.ok(issue.message.includes("'2026-01-01_AFM_UNKNOWN'"), issue.message);
 });
