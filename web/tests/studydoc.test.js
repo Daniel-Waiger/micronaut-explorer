@@ -420,11 +420,11 @@ test('renderMarkdown never renders an empty controls section as silence', () => 
   assert.match(md, /Readout not answered yet/);
 });
 
-test('renderMarkdown renders the "How to run this study" ladder EXACTLY ONCE, not once per measurement', () => {
+test('renderMarkdown renders the "Before the full study" ladder EXACTLY ONCE, not once per measurement', () => {
   const doc = buildStudyDocument(createDefaultStudy(), realKb(), NAMING_CONFIG, BASE_TEMPLATE);
   const md = renderMarkdown(doc);
   assert.equal(doc.assays.length, 4, 'sanity: the default study has 4 assays');
-  const headingCount = (md.match(/^## How to run this study$/gm) || []).length;
+  const headingCount = (md.match(/^## Before the full study: a general checklist$/gm) || []).length;
   assert.equal(headingCount, 1, `expected exactly one ladder heading, got ${headingCount}`);
   const ladder = md.split(/^## Measurement /m, 1)[0];
   assert.doesNotMatch(ladder, /\bassay\b/i, 'human-facing ladder prose uses the shared Measurement terminology');

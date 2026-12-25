@@ -180,14 +180,14 @@ const EMBEDDED = {
   "orchestrator": "Claude Fable",
   "active_model": "Claude Sonnet",
   "active_status": "running",
-  "phase": "W1 foundations",
+  "phase": "W2 lists + replicates",
   "state_note": "",
   "current_task": null,
   "crit_title": "Open defects",
   "stats": [
     {
       "k": "JS tests",
-      "v": "1039 passed",
+      "v": "1053 passed",
       "tone": "ok"
     },
     {
@@ -202,7 +202,7 @@ const EMBEDDED = {
       "id": "T1",
       "phase": "Batch 1",
       "title": "Core: technique registry, family resolver, assay defaults",
-      "status": "running",
+      "status": "done",
       "by": "Sonnet",
       "depends_on": [],
       "batch": 1
@@ -211,7 +211,7 @@ const EMBEDDED = {
       "id": "S1",
       "phase": "Batch 1",
       "title": "KB: technique-neutral study checklist text and heading",
-      "status": "running",
+      "status": "done",
       "by": "Sonnet",
       "depends_on": [],
       "batch": 1
@@ -220,8 +220,8 @@ const EMBEDDED = {
       "id": "T2",
       "phase": "Batch 2",
       "title": "Option lists: knowledge pack, engine, study storage for user-added items",
-      "status": "pending",
-      "by": "queued",
+      "status": "running",
+      "by": "Sonnet",
       "depends_on": [
         "T1"
       ],
@@ -231,8 +231,8 @@ const EMBEDDED = {
       "id": "T7",
       "phase": "Batch 2",
       "title": "Design: 'replicates do not apply' as a recorded answer",
-      "status": "pending",
-      "by": "queued",
+      "status": "running",
+      "by": "Sonnet",
       "depends_on": [
         "T1"
       ],
@@ -354,9 +354,17 @@ const EMBEDDED = {
     {
       "time": "11:15:42",
       "msg": "Plan written; W1 dispatched (T1, S1)"
+    },
+    {
+      "time": "11:18:24",
+      "msg": "S1 reported done; orchestrator check at wave end"
+    },
+    {
+      "time": "11:19:57",
+      "msg": "W1 checked and committed; W2 dispatched (T2, T7)"
     }
   ],
-  "snapshot_at": "2026-12-25 11:15"
+  "snapshot_at": "2026-12-25 11:19"
 };
 /* CMA:EMBEDDED:END */
 

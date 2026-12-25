@@ -126,7 +126,7 @@ export function renderMarkdown(doc) {
   // Rendered ONCE for the whole study, not per assay -- see studydoc.js's
   // stageNotes comment. Assay-specific extras follow inside each assay's
   // own section below.
-  sections.push(heading(2, 'How to run this study'));
+  sections.push(heading(2, 'Before the full study: a general checklist'));
   sections.push(ladderSection(doc.ladder));
 
   for (const assay of doc.assays) {

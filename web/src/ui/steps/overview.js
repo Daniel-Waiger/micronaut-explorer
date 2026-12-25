@@ -440,7 +440,7 @@ function renderLadderNode(parent, ladder) {
 
   const heading = document.createElement('div');
   heading.className = 'overview-node-title';
-  heading.textContent = 'How to run this study';
+  heading.textContent = 'Before the full study: a general checklist';
   box.appendChild(heading);
 
   const ol = document.createElement('ol');

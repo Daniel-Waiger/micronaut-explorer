@@ -139,7 +139,9 @@ function hasContent(value, seen = new WeakSet()) {
     seen.add(value);
     return Object.values(value).some((child) => hasContent(child, seen));
   }
-  return hasValue(value);
+  // An unset flag (design.replicatesNotApplicable: false on every new assay)
+  // is not something the user entered.
+  return value !== false && hasValue(value);
 }
 
 function anyAssayHasGroups(assays) {
