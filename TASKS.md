@@ -127,6 +127,25 @@ spectra records (R3-03 data), per-rule sourcing of advisor/controls numbers
 (R3-13), a Study-map step-count mismatch reachable only in one profile
 (R4-17), advisor coverage for two-photon and TIRF (V3-N2, partial), and R1-15.
 
+## Spillover rule and open items (2026-12-25) — unreleased
+
+Plan: [docs/plans/spillover-and-open-items.md](docs/plans/spillover-and-open-items.md).
+
+Shipped:
+
+- Spillover: one verdict per dye pair from the detection bands (entered filter, else 30 nm on the
+  emission peak) and excitation separation, in place of two peak-distance tests. Blocking pairs
+  can be acknowledged (new reason: spectral unmixing); pairs separable by acquiring one channel
+  at a time are a note, not an export-check issue.
+- The Spectral view and the rule read the same band, so entering a real filter moves both.
+- The Study map's readout boxes offer the readout list and keep the readout id in step.
+- Advice matches the technique regardless of spelling; notes sit in the section they concern.
+- The empty-groups hint follows the study's comparison structure.
+- Exports carry the system, experimental unit, comparison and Research brief; the LLM prompt
+  lists blocking export checks and names their measurement.
+- A dropped decimal point in a label is warned about; any sample-ID format is accepted.
+- The user manual describes the app as it now behaves.
+
 ## Technique-neutral lists (2026-12-25) — unreleased
 
 Plan: [docs/plans/technique-neutral-lists.md](docs/plans/technique-neutral-lists.md).
@@ -148,17 +167,19 @@ Shipped:
 - Review and exports show the family and settings.
 - Technique-neutral checklist, help text and schedule labels.
 
-Follow-ups:
+Follow-ups still open:
 
-- characters dropped from a typed sample ID or group label (`#`, `.`, `/`) are not reported; only lost letters and digits are
-- the spillover rule is still peak-distance only and ignores entered filters
-- list contents and technique families need a specialist's review
-- settings are generic, not tied to an instrument
-- web/manual pages still describe the old Acquisition page and the old checklist stage names
-- the Study map's readout box is free text; it does not offer the readout list or add to it
-- advice notes still match the stored modality text exactly and sit on pages chosen before the page reorganisation
-- Samples & design still says "add at least a control group" for a study with no comparison
-- the "ask your own LLM" prompt still calls its JSON "the complete plan"
+- list contents, technique families and the two spillover numbers (20 % share, 50 nm
+  excitation separation, in `web/kb/spectra.json`) need a specialist's review
+- settings are generic, not tied to an instrument (owner's decision; revisit if wanted)
+- characters other than a decimal point dropped from a label (`#`, `/`) are still not reported
+- the spillover estimate does not model brightness, detector type or modality, and its curves
+  are symmetric bells (real emission spectra have longer red tails)
+- larger design findings from the 2026-12-25 review, not started: what "Ready to acquire" means;
+  per-row sample IDs and dates in the file plan; the control-suggestion rules (antibody
+  detection, FMO wording); the Research brief scanner's heuristics; schedule arithmetic; status
+  vocabulary; the "Observational study" label
+- the Markdown export prints the study title and research question unescaped
 
 Found and fixed in the end-of-run review:
 

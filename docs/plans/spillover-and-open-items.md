@@ -73,3 +73,18 @@ Waves: `SP1, O1, O3, O5` → `SP2, O2, O4` → `O6`, then the orchestrator's rev
   acquire" means, per-row sample IDs and dates, the control-suggestion rules,
   the Research brief scanner's heuristics, schedule arithmetic, status
   vocabulary.
+
+## Outcome
+
+All eight tasks landed first try. The spillover engine reproduces the reference
+numbers computed before the plan was written. One acceptance case in the plan
+was wrong: GFP 500/20 + YFP 545/20 still scores 20.9 % (YFP's light in the
+490–510 nm band) and stays flagged; 495/20 + 545/20 clears it. AF546 + AF568
+(27 %) is newly blocking.
+
+Orchestrator additions during review: a thousands separator ("20,000") is not
+reported as a lost decimal point; export-check lines in the LLM prompt name
+their measurement; the plot caption and the sequential-scanning note no longer
+cite the removed excitation-proximity warning; two one-off "equals git HEAD"
+tests were removed. Old-versus-new engine comparison on studies saved by the
+original app: identical apart from the intended changes.

@@ -178,16 +178,16 @@
 const EMBEDDED = {
   "run": "spillover rule and open items 2026-12-25",
   "orchestrator": "Claude Fable",
-  "active_model": "Claude Sonnet",
-  "active_status": "running",
-  "phase": "W1 engine + small UI",
+  "active_model": "Claude Fable",
+  "active_status": "done",
+  "phase": "Review complete",
   "state_note": "",
   "current_task": null,
   "crit_title": "Open defects",
   "stats": [
     {
       "k": "JS tests",
-      "v": "1156 passed",
+      "v": "1203 passed",
       "tone": "ok"
     },
     {
@@ -202,7 +202,7 @@ const EMBEDDED = {
       "id": "SP1",
       "phase": "Batch 1",
       "title": "Engine: spillover verdict from detection bands and excitation, not peak distance",
-      "status": "running",
+      "status": "done",
       "by": "Sonnet",
       "depends_on": [],
       "batch": 1
@@ -211,7 +211,7 @@ const EMBEDDED = {
       "id": "O1",
       "phase": "Batch 1",
       "title": "Study map: the readout box offers the readout list",
-      "status": "running",
+      "status": "done",
       "by": "Sonnet",
       "depends_on": [],
       "batch": 1
@@ -220,7 +220,7 @@ const EMBEDDED = {
       "id": "O3",
       "phase": "Batch 1",
       "title": "Samples & design: the groups hint follows the study's comparison structure",
-      "status": "running",
+      "status": "done",
       "by": "Sonnet",
       "depends_on": [],
       "batch": 1
@@ -229,7 +229,7 @@ const EMBEDDED = {
       "id": "O5",
       "phase": "Batch 1",
       "title": "Filenames: warn when a decimal point is dropped from a label",
-      "status": "running",
+      "status": "done",
       "by": "Sonnet",
       "depends_on": [],
       "batch": 1
@@ -238,8 +238,8 @@ const EMBEDDED = {
       "id": "SP2",
       "phase": "Batch 2",
       "title": "Acquisition page: show the new spillover verdicts; plot and rule share one band",
-      "status": "pending",
-      "by": "queued",
+      "status": "done",
+      "by": "Sonnet",
       "depends_on": [
         "SP1"
       ],
@@ -249,8 +249,8 @@ const EMBEDDED = {
       "id": "O2",
       "phase": "Batch 2",
       "title": "Advice: match the technique, not its spelling; notes sit beside the field that triggers them",
-      "status": "pending",
-      "by": "queued",
+      "status": "done",
+      "by": "Sonnet",
       "depends_on": [
         "O3"
       ],
@@ -260,8 +260,8 @@ const EMBEDDED = {
       "id": "O4",
       "phase": "Batch 2",
       "title": "Exports carry the study context, and the LLM prompt says what its JSON contains",
-      "status": "pending",
-      "by": "queued",
+      "status": "done",
+      "by": "Sonnet",
       "depends_on": [
         "O5"
       ],
@@ -271,8 +271,8 @@ const EMBEDDED = {
       "id": "O6",
       "phase": "Batch 3",
       "title": "User manual: describe the app as it now behaves",
-      "status": "pending",
-      "by": "queued",
+      "status": "done",
+      "by": "Sonnet",
       "depends_on": [
         "SP2",
         "O2",
@@ -285,9 +285,33 @@ const EMBEDDED = {
     {
       "time": "12:57:28",
       "msg": "Plan written; W1 dispatched (SP1, O1, O3, O5)"
+    },
+    {
+      "time": "13:01:55",
+      "msg": "O5 (plus thousands-separator refinement by orchestrator) and O1 checked and committed"
+    },
+    {
+      "time": "13:02:40",
+      "msg": "O3 committed; O2 and O4 dispatched while SP1 finishes"
+    },
+    {
+      "time": "13:03:02",
+      "msg": "SP1 checked and committed; SP2 dispatched"
+    },
+    {
+      "time": "13:05:22",
+      "msg": "O4 checked and committed"
+    },
+    {
+      "time": "13:08:10",
+      "msg": "W2 checked and committed; O6 dispatched; orchestrator review started in parallel"
+    },
+    {
+      "time": "13:13:22",
+      "msg": "O6 checked (screenshot read); orchestrator review done: legacy comparison, browser pass on spillover verdicts, 5 small fixes"
     }
   ],
-  "snapshot_at": "2026-12-25 12:57"
+  "snapshot_at": "2026-12-25 13:13"
 };
 /* CMA:EMBEDDED:END */
 

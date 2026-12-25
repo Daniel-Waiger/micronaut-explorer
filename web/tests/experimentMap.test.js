@@ -1,6 +1,5 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { buildExperimentMap } from '../src/engine/experimentMap.js';
 import { designReplicatesNotApplicable } from '../src/engine/conditions.js';
@@ -329,28 +328,4 @@ test('the map measurement, study document, exports and design progress agree on 
   assert.equal(designStepState(bare), 'not-started');
   bare.assays[0].design.replicatesNotApplicable = true;
   assert.equal(designStepState(bare), 'complete');
-});
-
-test('advisor.json: apart from surfaces, the pixel-size sentence and the contrast-agent wording, only the replicate tip changed, and only its body', (t) => {
-  let before;
-  try {
-    before = JSON.parse(execFileSync('git', ['show', 'HEAD:web/kb/advisor.json'], {
-      cwd: new URL('../..', import.meta.url), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'],
-    }));
-  } catch {
-    t.skip('no git history available');
-    return;
-  }
-  const after = JSON.parse(readFileSync(new URL('../kb/advisor.json', import.meta.url), 'utf8'));
-  const list = (doc) => (Array.isArray(doc) ? doc : doc.rules);
-  const ID = 'em-replicates-often-dont-apply';
-  const WORDING_ID = 'em-markers-are-contrast-agents';
-  // Surfaces (all rules) and smallest-feature-pixel-size's body are pinned by
-  // advisor.test.js, so they are blanked here.
-  const blankBody = (rules) => rules.map(({ surfaces, ...rule }) => {
-    if (rule.id === ID || rule.id === 'smallest-feature-pixel-size') return { ...rule, body: '' };
-    return rule.id === WORDING_ID ? { ...rule, title: '', body: '' } : rule;
-  });
-  assert.deepEqual(blankBody(list(after)), blankBody(list(before)));
-  assert.match(list(after).find((rule) => rule.id === ID).body, /Replicates do not apply to this measurement/);
 });

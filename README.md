@@ -74,8 +74,10 @@ Utilities
     advice (STED / confocal / widefield / light-sheet / SEM-TEM / Raman) from a
     rules knowledge base (`web/kb/advisor.json`), plus, for fluorescence
     measurements only, the **Color panel**: a
-    qualitative spectral-spillover advisor over the measurement's fluorophores
-    (excitation/emission peak-proximity flags, not a spectral-overlap integral;
+    spectral-spillover estimate over the measurement's fluorophores
+    (per dye pair, the share of one detection band's light that would come from
+    the other dye, from schematic curves and the detection filters entered --
+    a planning estimate with drafted thresholds, not measured spectra;
     of the 157 entries in `web/kb/spectra.json`, 143 cite a vendor or publication
     source and 14 remain Claude-drafted and are badged unreviewed in-app — none
     is specialist-reviewed; the source URLs themselves live in

@@ -1,7 +1,7 @@
 # CMA pipeline lessons
 
-Maintained by the **cma-learner** stage after each execute run. (2026-12-25: lessons 57–59 added
-after the technique-neutral lists run; 2026-09-12: lessons 52–56 added after the app-review
+Maintained by the **cma-learner** stage after each execute run. (2026-12-25: lessons 57–60 added
+after the technique-neutral lists and spillover runs; 2026-09-12: lessons 52–56 added after the app-review
 remediation run; 45/46/47 strengthened with new sightings.) Planner, executor
 and verifier agents MUST read this file before starting work and apply it. Keep it
 readable in one pass (~150 lines for A–D, ~40 for E): the learner merges/dedupes
@@ -421,6 +421,18 @@ Format per lesson: **practice — evidence — why it matters.**
     file-disjoint Sonnet tasks ran two or three at a time in one working tree, 14/14 first try,
     with each prompt naming the files the other agents held and a "wait 60 s and re-run" rule
     for foreign test failures.
+
+60. **A test that compares a file with `git show HEAD` proves one diff once; after the commit it
+    compares the tree with itself. Use it during the task, then delete it.** — 2026-12-25: three
+    executors each added an "only these keys changed vs HEAD" test for advisor.json. They did
+    their job as fail-before evidence, then (a) passed vacuously in CI forever and (b) failed
+    for every later legitimate edit until it was committed, including the next executor's --
+    who had to widen someone else's test to proceed. The orchestrator removed two; a table
+    test pinning each rule's surfaces stayed, because it states an intended fact. — Lesson 9's
+    HEAD-vs-tree comparison is a VERIFICATION STEP, not a regression test. Same run, lesson 40
+    again: the plan's own acceptance case ("GFP 500/20 + YFP 545/20 clears the flag") was the
+    orchestrator's hand estimate and was wrong by one percentage point (20.9 % against a 20 %
+    threshold); the executor ran the formula, kept it, and published the deviation.
 
 ## E. This repo's invariants (microscopy-naming-assistant)
 

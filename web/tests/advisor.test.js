@@ -22,7 +22,6 @@ import { assayView, firstAssayId } from '../src/core/assay.js';
 import { getPath } from '../src/core/paths.js';
 import { NAMING_CONFIG } from '../src/engine/namingConfig.js';
 import { techniqueOptionGroups, withCanonicalModality } from '../src/core/technique.js';
-import { execFileSync } from 'node:child_process';
 import { loadStages, selectStageNotes } from '../src/engine/stages.js';
 import { createAdvicePanel } from '../src/ui/advice.js';
 
@@ -824,24 +823,6 @@ const EXPECTED_SURFACES = {
 
 test('each real rule sits on the section it concerns', () => {
   assert.deepEqual(Object.fromEntries(realAdvisorRaw.rules.map((r) => [r.id, r.surfaces])), EXPECTED_SURFACES);
-});
-
-test('apart from surfaces and the pixel-size sentence, advisor.json is as committed', (t) => {
-  let before;
-  try {
-    before = JSON.parse(execFileSync('git', ['show', 'HEAD:web/kb/advisor.json'], {
-      cwd: path.join(here, '..', '..'), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'],
-    }));
-  } catch {
-    t.skip('no git history available');
-    return;
-  }
-  const strip = (pack) => ({
-    ...pack,
-    rules: pack.rules.map(({ surfaces, ...rule }) =>
-      rule.id === 'smallest-feature-pixel-size' ? { ...rule, body: '' } : rule),
-  });
-  assert.deepEqual(strip(realAdvisorRaw), strip(before));
 });
 
 test('the pixel-size note divides the feature size by 2.3', () => {

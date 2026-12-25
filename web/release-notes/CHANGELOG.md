@@ -56,6 +56,29 @@ that existing history, not a scheme that was tracked from day one.
   and hyphens are kept; spaces become underscores and other characters are
   dropped from the filename. An ID with nothing usable in a filename is still
   an error.
+- The spillover check is now an estimate per dye pair: the share of the light
+  in one dye's detection band that would come from the other dye at equal
+  brightness, from schematic curves and the detection filters entered per
+  channel (a 30 nm band on the emission peak when none is entered). Under
+  20 %: no flag. 20 % or more with excitation peaks at least 50 nm apart: a
+  note that acquiring one channel at a time should separate them. 20 % or
+  more with excitation peaks closer than that: blocks export unless
+  acknowledged ("spectral unmixing" is a new reason). It replaces the two
+  peak-distance tests (25 nm emission, 20 nm excitation). Both numbers are
+  drafted and unreviewed. Examples: Pacific Orange + Alexa 555 no longer
+  blocks; DRAQ5 + Alexa 647 now does; entering separating filters clears a
+  flag.
+- Advice notes match the technique whatever its spelling, and sit in the
+  section they concern (optics in Acquisition, data volume in the Data plan,
+  replicates in Samples & design).
+- The Study map's readout boxes suggest the readout list.
+- Markdown and JSON exports include the system or material, experimental
+  unit, comparison and the Research brief text. The "copy prompt for your own
+  LLM" text lists blocking export checks.
+- A decimal point dropped from a group or factor label (`0.5 uM` written as
+  `05UM`) is warned about.
+- The empty-groups hint on Samples & design follows the Study map's
+  comparison choice.
 
 ## [0.21.0] - 2026-09-12
 
