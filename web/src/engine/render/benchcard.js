@@ -55,6 +55,15 @@ function channelsTable(panelRows) {
   return lines.join('\n');
 }
 
+function cardAcquisitionLines(acquisition) {
+  if (!acquisition) return [];
+  const settings = Array.isArray(acquisition.settings) ? acquisition.settings : [];
+  return [
+    ...(acquisition.familyLabel ? [`**Family:** ${acquisition.familyLabel}`] : []),
+    ...(settings.length > 0 ? ['**Acquisition settings:**', ...settings.map((s) => `- ${s.label}: ${s.value}`)] : []),
+  ];
+}
+
 function cardControlsSection(controls) {
   const all = [...((controls && controls.panel) || []), ...((controls && controls.readout) || [])];
   const lines = all.map((c) => `- **${c.title}** -- ${c.why}`);
@@ -92,6 +101,8 @@ export function renderBenchCard(assay) {
     '',
     `**Readout:** ${(assay.readout && assay.readout.text) || 'not answered yet'}`,
     `**Modality:** ${assay.modality || 'not answered yet'}`,
+    ...cardAcquisitionLines(assay.acquisition),
+    ...(assay.acquisition && assay.acquisition.settings && assay.acquisition.settings.length > 0 ? [''] : []),
     `**Specimen:** ${specimenBits.length > 0 ? specimenBits.join(', ') : 'not answered yet'}`,
     `**Conditions:** ${(assay.design && assay.design.conditionCount) || 0} planned row(s)`,
     '',

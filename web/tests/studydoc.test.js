@@ -10,6 +10,7 @@ import assert from 'node:assert/strict';
 import { buildStudyDocument } from '../src/engine/studydoc.js';
 import { renderMarkdown } from '../src/engine/render/markdown.js';
 import { renderMermaid } from '../src/engine/render/mermaid.js';
+import { renderJson } from '../src/engine/render/json.js';
 import { renderBenchCard } from '../src/engine/render/benchcard.js';
 import { buildDiagramLayout } from '../src/engine/render/svgDiagram.js';
 import { emptyExperiment } from '../src/core/schema.js';
@@ -575,4 +576,115 @@ test('a readout without specific suggestions is printed as typed, with the remar
   assert.match(markdown, /\*\*Readout:\*\* Surface topography \/ roughness/);
   assert.match(mermaid, /Readout: Surface topography/);
   assert.match(svg, /Surface topography/);
+});
+
+// --- Acquisition family and settings -------------------------------------
+
+function acquisitionStudy(acquisition) {
+  const study = emptyExperiment();
+  study.assays[0].acquisition = acquisition;
+  return study;
+}
+
+function acquisitionDoc(acquisition) {
+  return buildStudyDocument(acquisitionStudy(acquisition), realKb(), NAMING_CONFIG, BASE_TEMPLATE);
+}
+
+const CONFOCAL_ACQUISITION = {
+  instrument: 'Scope A',
+  modality: 'confocal',
+  objective: '63x/1.4 oil',
+  settings: { lightSources: ['488 nm', '561 nm'] },
+};
+
+test('acquisition: confocal settings carry family and priority-ordered values', () => {
+  const [assay] = acquisitionDoc(CONFOCAL_ACQUISITION).assays;
+  assert.equal(assay.modality, 'confocal');
+  assert.deepEqual(assay.acquisition, {
+    modality: 'confocal',
+    familyLabel: 'Fluorescence light microscopy',
+    settings: [
+      { label: 'Objective', value: '63x/1.4 oil' },
+      { label: 'Light sources / laser lines', value: '488 nm, 561 nm' },
+      { label: 'Instrument', value: 'Scope A' },
+    ],
+  });
+});
+
+test('acquisition: AFM keeps the imaging mode and drops a stale objective', () => {
+  const [assay] = acquisitionDoc({
+    modality: 'AFM',
+    objective: '63x/1.4 oil',
+    smallestFeatureNm: 200,
+    settings: { probeMode: 'Tapping', lightSources: ['488 nm'], detectors: [], coating: '' },
+  }).assays;
+  assert.equal(assay.acquisition.familyLabel, 'Scanning probe microscopy');
+  assert.deepEqual(assay.acquisition.settings, [
+    { label: 'Imaging mode', value: 'Tapping' },
+    { label: 'Smallest feature (nm)', value: '200 nm' },
+  ]);
+});
+
+test('acquisition: no modality gives an empty family and only askable settings', () => {
+  const [assay] = acquisitionDoc({ instrument: 'Scope A', objective: '63x/1.4 oil' }).assays;
+  assert.deepEqual(assay.acquisition, {
+    modality: '',
+    familyLabel: '',
+    settings: [{ label: 'Instrument', value: 'Scope A' }],
+  });
+});
+
+test('acquisition: Markdown shows family and bullets under the Modality line, one line per value', () => {
+  const md = renderMarkdown(acquisitionDoc({ ...CONFOCAL_ACQUISITION, instrument: 'A|B *c*\n## injected' }));
+  assert.ok(md.includes([
+    '**Modality:** confocal',
+    '',
+    '**Family:** Fluorescence light microscopy',
+    '',
+    '**Acquisition settings:**',
+    '- Objective: 63x/1.4 oil',
+    '- Light sources / laser lines: 488 nm, 561 nm',
+    '- Instrument: A|B *c* ## injected',
+  ].join('\n')), md);
+  assert.doesNotMatch(md, /^## injected/m);
+});
+
+test('acquisition: bench card shows family and settings', () => {
+  const card = renderBenchCard(acquisitionDoc(CONFOCAL_ACQUISITION).assays[0]);
+  assert.ok(card.includes([
+    '**Modality:** confocal',
+    '**Family:** Fluorescence light microscopy',
+    '**Acquisition settings:**',
+    '- Objective: 63x/1.4 oil',
+    '- Light sources / laser lines: 488 nm, 561 nm',
+    '- Instrument: Scope A',
+  ].join('\n')), card);
+});
+
+test('acquisition: the JSON export carries the family and settings', () => {
+  const parsed = JSON.parse(renderJson(acquisitionDoc(CONFOCAL_ACQUISITION)));
+  assert.equal(parsed.assays[0].acquisition.familyLabel, 'Fluorescence light microscopy');
+  assert.equal(parsed.assays[0].acquisition.settings.length, 3);
+});
+
+test('acquisition: a blank study has no empty headings in either text export', () => {
+  const doc = buildStudyDocument(emptyExperiment(), realKb(), NAMING_CONFIG, BASE_TEMPLATE);
+  assert.deepEqual(doc.assays[0].acquisition, { modality: '', familyLabel: '', settings: [] });
+  for (const text of [renderMarkdown(doc), renderBenchCard(doc.assays[0])]) {
+    assert.doesNotMatch(text, /Acquisition settings|\*\*Family:\*\*/);
+  }
+});
+
+test('acquisition: malformed values never throw and are left out', () => {
+  for (const bad of [
+    'nope',
+    null,
+    { modality: 42, settings: 'x', instrument: { a: 1 }, smallestFeatureNm: Number.NaN },
+    { modality: 'SEM', settings: { acceleratingVoltage: {}, electronDetectors: [null, {}, '  '], coating: '   ' } },
+  ]) {
+    let doc;
+    assert.doesNotThrow(() => { doc = acquisitionDoc(bad); });
+    assert.deepEqual(doc.assays[0].acquisition.settings, []);
+  }
+  assert.doesNotThrow(() => buildStudyDocument(acquisitionStudy(CONFOCAL_ACQUISITION), {}, NAMING_CONFIG, BASE_TEMPLATE));
 });

@@ -532,6 +532,9 @@ function renderAssayNode(parent, assay, onDownloadBenchCard) {
 
   appendLabeledNode(box, 'overview-node', readoutLine(assay.readout));
   appendLabeledNode(box, 'overview-node', `Modality: ${assay.modality || 'not answered yet'}`);
+  for (const setting of (assay.acquisition && assay.acquisition.settings) || []) {
+    appendLabeledNode(box, 'overview-node', `${setting.label}: ${setting.value}`);
+  }
   const specimenBits = [assay.specimen.organism, assay.specimen.sampleType, assay.specimen.preparation].filter(Boolean);
   if (specimenBits.length > 0) {
     appendLabeledNode(box, 'overview-node', `Specimen: ${specimenBits.join(', ')}`);

@@ -27,6 +27,18 @@ function readoutSection(readout) {
   return '**Readout:** not answered yet.';
 }
 
+/** Family and settings blocks for one measurement; none when there is nothing to show. */
+function acquisitionSections(acquisition) {
+  const sections = [];
+  if (!acquisition) return sections;
+  if (acquisition.familyLabel) sections.push(`**Family:** ${acquisition.familyLabel}`);
+  if (acquisition.settings.length > 0) {
+    const bullets = bulletList(acquisition.settings.map((s) => `${s.label}: ${s.value}`));
+    sections.push(`**Acquisition settings:**\n${bullets}`);
+  }
+  return sections;
+}
+
 function designSection(design) {
   const lines = [];
   lines.push(`**Samples & design:** ${design.conditionCount} planned condition row(s).`);
@@ -134,6 +146,7 @@ export function renderMarkdown(doc) {
     sections.push(heading(2, `Measurement ${assay.index}: ${assay.label}`));
     sections.push(readoutSection(assay.readout));
     sections.push(`**Modality:** ${assay.modality || 'not answered yet'}`);
+    sections.push(...acquisitionSections(assay.acquisition));
     const specimenBits = [assay.specimen.organism, assay.specimen.sampleType, assay.specimen.preparation].filter(Boolean);
     if (specimenBits.length > 0) sections.push(`**Specimen:** ${specimenBits.join(', ')}`);
 

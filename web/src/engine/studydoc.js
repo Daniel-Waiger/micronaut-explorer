@@ -30,7 +30,9 @@ import { readoutState, resolveReadoutCanonical, selectControls } from './control
 import { buildLadder } from './stages.js';
 import { derivePanelFacts, resolveMarkerToken, resolvePanel } from './spectra.js';
 import { ANTIBODY_CONJUGATION_MODES, channelSpectralField, normalizeChannels } from './panelAssembly.js';
-import { resolveTechnique, usesFluorescencePanel } from '../core/technique.js';
+import { resolveTechnique, techniqueKindLabel, usesFluorescencePanel } from '../core/technique.js';
+import { loadQuestions, phaseQuestions } from './interview.js';
+import { getPath } from '../core/paths.js';
 
 /**
  * An assay's display label, falling back to a 1-based positional name.
@@ -128,10 +130,43 @@ function panelMessageFor(view) {
   return `Stain and label controls are suggested only for fluorescence measurements. List the controls ${label} needs from your own protocol.`;
 }
 
+// These two decide which family applies; they are reported on their own, not
+// as settings.
+const TECHNIQUE_CHOICE_FIELDS = new Set(['acquisition.modality', 'acquisition.techniqueKind']);
+
+/** A stored answer as one line of display text; '' when there is nothing to show. */
+function settingValueText(value) {
+  if (Array.isArray(value)) return value.map(settingValueText).filter(Boolean).join(', ');
+  if (typeof value === 'number') return Number.isFinite(value) ? String(value) : '';
+  return typeof value === 'string' ? value.replace(/\s*[\r\n]+\s*/g, ' ').trim() : '';
+}
+
+/**
+ * The measurement's technique family and the acquisition answers that still
+ * apply to it. Only questions askable now are read, so a setting saved for a
+ * previously chosen family is left out (and kept in the study).
+ */
+function acquisitionSummary(view, questions) {
+  const settings = [];
+  for (const question of phaseQuestions(questions, view, 'microscopy')) {
+    if (!question.field.startsWith('acquisition.') || TECHNIQUE_CHOICE_FIELDS.has(question.field)) continue;
+    let value = settingValueText(getPath(view, question.field));
+    if (!value) continue;
+    // Stored as a bare number; the unit is part of the fact.
+    if (question.field === 'acquisition.smallestFeatureNm' && Number.isFinite(Number(value))) value = `${value} nm`;
+    settings.push({ label: question.label, value });
+  }
+  return {
+    modality: (view.acquisition && view.acquisition.modality) || '',
+    familyLabel: techniqueKindLabel(resolveTechnique(view.acquisition).kind),
+    settings,
+  };
+}
+
 /**
  * Build the full study document. `kb` is the shaped knowledge pack
  * (engine/kbpack.js's shapeAppKb output: readouts, controlRules, stages,
- * stageRules -- and, as of the alpha-readiness controls fix, `index`/
+ * stageRules, questions -- and, as of the alpha-readiness controls fix, `index`/
  * `markersKb`/`spectra`, needed to derive `panel.derived.*` before
  * selectControls runs). `config` is the naming config (ui/steps/naming.js's
  * NAMING_CONFIG) and `baseTemplate` its BASE_TEMPLATE -- both passed in
@@ -152,6 +187,7 @@ export function buildStudyDocument(experiment, kb, config, baseTemplate) {
   const markerIndex = kb && kb.index;
   const markersKb = kb && kb.markersKb;
   const spectra = kb && kb.spectra;
+  const { questions } = loadQuestions(kb && kb.questions);
 
   const assayDocs = assays.map((assay, index) => {
     const view = assayView(exp, assay.id);
@@ -251,6 +287,7 @@ export function buildStudyDocument(experiment, kb, config, baseTemplate) {
       label: assayLabel(assay, index),
       readout: { text: view.readoutText || '', state: rState, canonical, label: readoutLabel },
       modality: (view.acquisition && view.acquisition.modality) || '',
+      acquisition: acquisitionSummary(view, questions),
       panelRows,
       specimen: {
         organism: (view.specimen && view.specimen.organism) || '',
