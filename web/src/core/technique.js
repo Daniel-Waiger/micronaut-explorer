@@ -130,3 +130,18 @@ export function hasDormantPanelData(view) {
   const { kind } = resolveTechnique(view && view.acquisition);
   return kind !== null && kind !== 'fluorescence' && hasPanelChannels(view);
 }
+
+// The families whose Acquisition page asks for an objective (the `objective`
+// question in web/kb/questions.json gates on exactly these -- a test keeps the
+// two in step). engine/plan.js uses this so an objective saved while a
+// measurement was, say, confocal does not put a magnification token into the
+// filename after the modality is changed to AFM or SEM.
+const TECHNIQUE_OBJECTIVE_KINDS = ['fluorescence', 'light-label-free', 'spectroscopy'];
+
+export function techniqueObjectiveKinds() {
+  return [...TECHNIQUE_OBJECTIVE_KINDS];
+}
+
+export function techniqueUsesObjective(acquisition) {
+  return TECHNIQUE_OBJECTIVE_KINDS.includes(resolveTechnique(acquisition).kind);
+}

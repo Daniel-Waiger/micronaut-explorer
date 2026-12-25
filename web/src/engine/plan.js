@@ -26,6 +26,7 @@ import {
   sanitizationLossIssues,
 } from './naming.js';
 import { namingConfigForView } from './namingConfig.js';
+import { techniqueUsesObjective } from '../core/technique.js';
 import { assayView } from '../core/assay.js';
 
 // The extension every planned name inherits. The planner names files that do
@@ -60,7 +61,10 @@ export function effectiveNamingFields(experiment) {
   if (!fields.modality && acquisition.modality) {
     fields.modality = acquisition.modality;
   }
-  const magnification = normalizeMagnificationToken(fields.magnification || acquisition.objective);
+  // The objective names the file only for a technique that asks for one;
+  // a value left over from an earlier modality is ignored (never deleted).
+  const objective = techniqueUsesObjective(acquisition) ? acquisition.objective : '';
+  const magnification = normalizeMagnificationToken(fields.magnification || objective);
   if (magnification) {
     fields.magnification = magnification;
   }

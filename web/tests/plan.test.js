@@ -467,6 +467,22 @@ test('effectiveNamingFields: magnification comes from the objective or the norma
   assert.equal(bad.length, 1);
 });
 
+test('effectiveNamingFields: an objective left over from an earlier technique never names the file', () => {
+  const effective = (modality, objective) =>
+    effectiveNamingFields(techniqueView(modality, {}, objective)).magnification;
+  // Families that ask for an objective use it.
+  assert.equal(effective('confocal', '10x'), 'X10');
+  assert.equal(effective('brightfield', '20x'), 'X20');
+  assert.equal(effective('Raman', '50x'), 'X50');
+  // Families that do not ask for one ignore a saved value (the measurement
+  // was switched from a light technique), and so does "no modality chosen".
+  for (const modality of ['AFM', 'SEM', 'my own method', '']) {
+    assert.equal(effective(modality, '10x'), undefined, modality || 'no modality');
+  }
+  // A magnification typed for such a technique is still normalised.
+  assert.equal(effectiveNamingFields(techniqueView('SEM', { magnification: '20000x' }, '10x')).magnification, 'X20000');
+});
+
 test('validateFields: widened magnification format, and the placeholder is never invalid', () => {
   const issues = (magnification) => validateFields({ magnification }, DEFAULT_PROFILE);
   for (const ok of ['X5', 'X63', 'X2P5', 'X20000', 'UNKNOWN']) assert.deepEqual(issues(ok), [], ok);

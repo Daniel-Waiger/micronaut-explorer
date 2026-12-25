@@ -621,7 +621,7 @@ test('acquisition: AFM keeps the imaging mode and drops a stale objective', () =
   assert.equal(assay.acquisition.familyLabel, 'Scanning probe microscopy');
   assert.deepEqual(assay.acquisition.settings, [
     { label: 'Imaging mode', value: 'Tapping' },
-    { label: 'Smallest feature (nm)', value: '200 nm' },
+    { label: 'Smallest feature', value: '200 nm' },
   ]);
 });
 

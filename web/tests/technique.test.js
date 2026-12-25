@@ -3,6 +3,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { emptyAssay } from '../src/core/assay.js';
 import {
   findTechnique,
@@ -10,7 +11,9 @@ import {
   resolveTechnique,
   techniqueKindLabel,
   techniqueKinds,
+  techniqueObjectiveKinds,
   techniqueOptionGroups,
+  techniqueUsesObjective,
   usesFluorescencePanel,
   withTechniqueFacts,
 } from '../src/core/technique.js';
@@ -164,4 +167,20 @@ test('a new assay carries the additive technique and replicate defaults', () => 
   const assay = emptyAssay('x');
   assert.equal(assay.acquisition.techniqueKind, '');
   assert.equal(assay.design.replicatesNotApplicable, false);
+});
+
+test('techniqueUsesObjective matches the families the objective question is asked for', () => {
+  assert.equal(techniqueUsesObjective({ modality: 'confocal' }), true);
+  assert.equal(techniqueUsesObjective({ modality: 'DIC' }), true);
+  assert.equal(techniqueUsesObjective({ modality: 'Raman' }), true);
+  assert.equal(techniqueUsesObjective({ modality: 'AFM' }), false);
+  assert.equal(techniqueUsesObjective({ modality: 'SEM' }), false);
+  assert.equal(techniqueUsesObjective({ modality: '' }), false);
+  assert.equal(techniqueUsesObjective(null), false);
+
+  // One fact, two places: the question bank decides where the objective is
+  // ASKED, this module decides where it is USED. Keep them identical.
+  const bank = JSON.parse(readFileSync(new URL('../kb/questions.json', import.meta.url), 'utf8'));
+  const objective = bank.find((q) => q.id === 'objective');
+  assert.deepEqual(objective.askWhen, { in: ['technique.kind', techniqueObjectiveKinds()] });
 });

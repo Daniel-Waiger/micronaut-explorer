@@ -153,8 +153,14 @@ function acquisitionSummary(view, questions) {
     let value = settingValueText(getPath(view, question.field));
     if (!value) continue;
     // Stored as a bare number; the unit is part of the fact.
-    if (question.field === 'acquisition.smallestFeatureNm' && Number.isFinite(Number(value))) value = `${value} nm`;
-    settings.push({ label: question.label, value });
+    // The unit moves from the question's label ("Smallest feature (nm)") to
+    // the value, so the line reads "Smallest feature: 200 nm", not both.
+    let label = question.label;
+    if (question.field === 'acquisition.smallestFeatureNm' && Number.isFinite(Number(value))) {
+      value = `${value} nm`;
+      label = label.replace(/\s*\(nm\)\s*$/i, '');
+    }
+    settings.push({ label, value });
   }
   return {
     modality: (view.acquisition && view.acquisition.modality) || '',
