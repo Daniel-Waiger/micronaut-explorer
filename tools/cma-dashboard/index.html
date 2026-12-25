@@ -176,489 +176,187 @@
 // before. The neutral object here is just the never-run-yet placeholder.
 /* CMA:EMBEDDED:BEGIN */
 const EMBEDDED = {
-  "run": "app-review remediation 2026-09-12",
-  "orchestrator": "Claude Fable 5.1",
+  "run": "technique-neutral lists 2026-12-25",
+  "orchestrator": "Claude Fable",
   "active_model": "Claude Sonnet",
   "active_status": "running",
-  "phase": "Batch F5 — follow-ups (19 minor/nit findings)",
+  "phase": "W1 foundations",
   "state_note": "",
-  "current_task": {
-    "id": "F5",
-    "title": "W1-W4 dispatched to Sonnet (high effort); orchestrator verifies"
-  },
+  "current_task": null,
   "crit_title": "Open defects",
   "stats": [
     {
       "k": "JS tests",
-      "v": "1039",
+      "v": "1039 passed",
       "tone": "ok"
     },
     {
       "k": "Python tests",
-      "v": "88",
-      "tone": "ok"
-    },
-    {
-      "k": "Version",
-      "v": "0.21.0 cut",
-      "tone": "ok"
-    },
-    {
-      "k": "Commits",
-      "v": "12 on branch",
+      "v": "88 passed",
       "tone": "ok"
     }
   ],
   "defects": [],
   "tasks": [
     {
-      "id": "A1",
+      "id": "T1",
       "phase": "Batch 1",
-      "title": "Engine: single fluorophore resolver + keep spectra note + export bounds",
-      "status": "resolved",
-      "by": "red-team fail -> fixed by orchestrator",
+      "title": "Core: technique registry, family resolver, assay defaults",
+      "status": "running",
+      "by": "Sonnet",
       "depends_on": [],
       "batch": 1
     },
     {
-      "id": "A2",
+      "id": "S1",
       "phase": "Batch 1",
-      "title": "Schema/assay: spillover acknowledgement model (no version bump)",
-      "status": "resolved",
-      "by": "red-team fail -> fixed by orchestrator",
+      "title": "KB: technique-neutral study checklist text and heading",
+      "status": "running",
+      "by": "Sonnet",
       "depends_on": [],
       "batch": 1
     },
     {
-      "id": "B1",
-      "phase": "Batch 1",
-      "title": "persist.js: bounded protected slots, truthful save return",
-      "status": "resolved",
-      "by": "Opus red-team pass; stale comment fixed by orchestrator",
-      "depends_on": [],
-      "batch": 1
-    },
-    {
-      "id": "B3",
+      "id": "T2",
       "phase": "Batch 2",
-      "title": "Scope-aware clearAll (owned key families), theme kept",
-      "status": "resolved",
-      "by": "Opus pass; drift test + build export gate hardened",
+      "title": "Option lists: knowledge pack, engine, study storage for user-added items",
+      "status": "pending",
+      "by": "queued",
       "depends_on": [
-        "B1"
+        "T1"
       ],
       "batch": 2
     },
     {
-      "id": "E1",
-      "phase": "Batch 1",
-      "title": "naming.js: non-Latin names raise a named error instead of silent UNSPECIFIED; path-length contract",
-      "status": "resolved",
-      "by": "Opus round 2 pass; total-loss gate fixed by orchestrator",
-      "depends_on": [],
-      "batch": 1
-    },
-    {
-      "id": "E2",
-      "phase": "Batch 1",
-      "title": "workflowProgress: export the walkthrough step count for copy to consume",
-      "status": "done",
-      "by": "Opus red-team pass",
-      "depends_on": [],
-      "batch": 1
-    },
-    {
-      "id": "A3",
+      "id": "T7",
       "phase": "Batch 2",
-      "title": "conformance.js: use the resolver, honour acknowledgements, tag blocking issues with measurement + step",
-      "status": "resolved",
-      "by": "Opus fail -> pairKey made variant-aware by orchestrator",
+      "title": "Design: 'replicates do not apply' as a recorded answer",
+      "status": "pending",
+      "by": "queued",
       "depends_on": [
-        "A1",
-        "A2"
+        "T1"
       ],
       "batch": 2
     },
     {
-      "id": "B2",
-      "phase": "Batch 2",
-      "title": "appController.js: one preserveOpenStudy() helper for restore/import/blank/example",
-      "status": "resolved",
-      "by": "Opus pass; rollback orphan + double-slot fixed by orchestrator",
-      "depends_on": [
-        "B1"
-      ],
-      "batch": 2
-    },
-    {
-      "id": "B4",
-      "phase": "Batch 2",
-      "title": "Empty groups is a clear, not a lock; copy-groups counts and tooltip honest",
-      "status": "resolved",
-      "by": "2 Opus rounds; final regression fixed by orchestrator",
-      "depends_on": [],
-      "batch": 2
-    },
-    {
-      "id": "A4",
+      "id": "T3",
       "phase": "Batch 3",
-      "title": "measurement.js: section-changed hook, derived-only refresh, live header badges",
-      "status": "resolved",
-      "by": "Opus fail -> hook fixed by orchestrator (most-recent source, drop-during-refresh, try/catch, max wait)",
+      "title": "UI controls: list-backed select with 'Add your own', and a real multi-select",
+      "status": "pending",
+      "by": "queued",
       "depends_on": [
-        "A3",
-        "B4"
+        "T2"
       ],
       "batch": 3
     },
     {
-      "id": "A2a",
-      "phase": "Batch 4",
-      "title": "design.js: notify on commit, refresh derived only, invalid replicates stop the preview",
-      "status": "done",
-      "by": "Sonnet; verified by orchestrator (suite+live)",
+      "id": "T2b",
+      "phase": "Batch 3",
+      "title": "Settings: manage your own list items",
+      "status": "pending",
+      "by": "queued",
       "depends_on": [
-        "A4"
+        "T2"
+      ],
+      "batch": 3
+    },
+    {
+      "id": "T4a",
+      "phase": "Batch 4",
+      "title": "Question bank: modality first, per-family setting lists, technique facts in askWhen",
+      "status": "pending",
+      "by": "queued",
+      "depends_on": [
+        "T3"
       ],
       "batch": 4
     },
     {
-      "id": "A2b",
-      "phase": "Batch 4",
-      "title": "naming.js: notify on input, sync boxes from store under the pristine rule",
-      "status": "done",
-      "by": "Sonnet; verified by orchestrator (suite+live)",
-      "depends_on": [
-        "A4"
-      ],
-      "batch": 4
-    },
-    {
-      "id": "A2c",
-      "phase": "Batch 4",
-      "title": "panel.js: derived-only repaint, resolver-fed spillover block, acknowledgements, focus, aria, badge, note",
-      "status": "resolved",
-      "by": "Sonnet cut off; orchestrator repaired NUL byte + duplicate symbol, wrote tests, verified live",
-      "depends_on": [
-        "A4"
-      ],
-      "batch": 4
-    },
-    {
-      "id": "A5",
+      "id": "T4b",
       "phase": "Batch 5",
-      "title": "questions.json: one editor per replicate path",
-      "status": "done",
-      "by": "orchestrator (executor never dispatched before outage)",
+      "title": "Acquisition page: grouped lists, custom items remembered",
+      "status": "pending",
+      "by": "queued",
       "depends_on": [
-        "A2c"
+        "T4a",
+        "T2b"
       ],
       "batch": 5
     },
     {
-      "id": "C2",
-      "phase": "Batch 4",
-      "title": "overview.js: name every blocker, label it, dedupe decisions, safe export filename, honest copy fallback",
-      "status": "resolved",
-      "by": "Sonnet cut off; orchestrator verified live (Blocks export, dedupe, toast, exports)",
-      "depends_on": [
-        "A3"
-      ],
-      "batch": 4
-    },
-    {
-      "id": "C3",
-      "phase": "Batch 5",
-      "title": "CSS: 400px panel rows reachable; light-theme chart labels readable",
-      "status": "done",
-      "by": "orchestrator; verified live 400px + contrast 15.4:1",
-      "depends_on": [
-        "A2c"
-      ],
-      "batch": 5
-    },
-    {
-      "id": "D1",
-      "phase": "Batch 4",
-      "title": "shell.js: toast queue, ticking save label, distinguishable restore rows, cleared live region",
-      "status": "resolved",
-      "by": "Opus pass; moderates fixed by orchestrator",
-      "depends_on": [
-        "B2",
-        "B3"
-      ],
-      "batch": 4
-    },
-    {
-      "id": "D2",
-      "phase": "Batch 3",
-      "title": "feedbackHandoff.js: GitHub reachable when copy fails, channel-correct text, focus trap",
-      "status": "resolved",
-      "by": "Sonnet retry; round-2 red-team killed; orchestrator verified (tests + live modal; focus by unit test)",
-      "depends_on": [],
-      "batch": 3
-    },
-    {
-      "id": "D3",
-      "phase": "Batch 3",
-      "title": "Guide/walkthrough copy: real step count, real nav list, plural, manual links",
-      "status": "done",
-      "by": "Opus red-team pass",
-      "depends_on": [
-        "E2"
-      ],
-      "batch": 3
-    },
-    {
-      "id": "V1",
+      "id": "T5",
       "phase": "Batch 6",
-      "title": "Cut 0.21.0: version, changelog, release-notes hero from one source, test guard",
-      "status": "done",
-      "by": "red-team killed; orchestrator verified (version guard, live hero/footer, changelog vs commits)",
-      "depends_on": [],
+      "title": "Fluorophore sections, spillover gate and stain controls follow the technique",
+      "status": "pending",
+      "by": "queued",
+      "depends_on": [
+        "T4b"
+      ],
       "batch": 6
     },
     {
-      "id": "V2",
+      "id": "T6",
       "phase": "Batch 7",
-      "title": "Release-notes renderer: join soft-wrapped lines, fix relative links",
-      "status": "done",
-      "by": "red-team killed; orchestrator verified (87 li / 87 bullets live)",
+      "title": "Filenames: label and magnification tokens follow the technique; magnification normalised",
+      "status": "pending",
+      "by": "queued",
       "depends_on": [
-        "V1"
+        "T5"
       ],
       "batch": 7
     },
     {
-      "id": "V3",
-      "phase": "Batch 6",
-      "title": "README.md: bring every claim in line with the code",
-      "status": "resolved",
-      "by": "Opus fail -> wording fixed by orchestrator",
-      "depends_on": [],
-      "batch": 6
-    },
-    {
-      "id": "V4",
-      "phase": "Batch 6",
-      "title": "ROADMAP.md, TASKS.md, .github comments: retire stale claims",
-      "status": "resolved",
-      "by": "Opus fail -> TASKS claim deferred until UI landed, wording fixed",
-      "depends_on": [],
-      "batch": 6
-    },
-    {
-      "id": "V5",
-      "phase": "Batch 6",
-      "title": "Manual + dev server parity: labels, alt text, manual images",
-      "status": "resolved",
-      "by": "Sonnet cut off; orchestrator finished manual sentences",
-      "depends_on": [],
-      "batch": 6
-    },
-    {
-      "id": "V6",
-      "phase": "Batch 7",
-      "title": "Knowledge packs: internally consistent notes and rule wording",
-      "status": "done",
-      "by": "red-team killed; orchestrator verified (KB valid, selectAdvice)",
+      "id": "T8",
+      "phase": "Batch 8",
+      "title": "Readout: generic extendable list, shown plainly",
+      "status": "pending",
+      "by": "queued",
       "depends_on": [
-        "V1"
+        "T6"
       ],
-      "batch": 7
+      "batch": 8
     },
     {
-      "id": "W1",
-      "phase": "F5 follow-ups",
-      "title": "Release notes and changelog wording (R3-02/03/08/09/12, V1-N6, R2-14)",
-      "status": "done",
-      "by": "Fable verified"
+      "id": "T10",
+      "phase": "Batch 9",
+      "title": "Review and exports show the technique family and acquisition settings",
+      "status": "pending",
+      "by": "queued",
+      "depends_on": [
+        "T8"
+      ],
+      "batch": 9
     },
     {
-      "id": "W2",
-      "phase": "F5 follow-ups",
-      "title": "Knowledge-pack provenance + wording, PI alias (R3-13/15/17/06, R4-18)",
-      "status": "done",
-      "by": "Fable verified"
+      "id": "T9",
+      "phase": "Batch 10",
+      "title": "Neutral wording sweep",
+      "status": "pending",
+      "by": "queued",
+      "depends_on": [
+        "T10"
+      ],
+      "batch": 10
     },
     {
-      "id": "W3",
-      "phase": "F5 follow-ups",
-      "title": "UI: select placeholder, ISO date hint, study title, skip link, comment (R4-13/19/20, R5-12, V6-NEW-05)",
-      "status": "done",
-      "by": "Fable verified (skip-link target moved into shell.js)"
-    },
-    {
-      "id": "W4",
-      "phase": "F5 follow-ups",
-      "title": "One status vocabulary for nav, pill and registry (R4-08)",
-      "status": "done",
-      "by": "Fable verified live: Draft/Needs a decision/Blocked"
+      "id": "T11",
+      "phase": "Batch 10",
+      "title": "Docs: changelogs, README, TASKS for the technique-neutral run",
+      "status": "pending",
+      "by": "queued",
+      "depends_on": [
+        "T10"
+      ],
+      "batch": 10
     }
   ],
   "log": [
     {
-      "time": "06:33:54",
-      "msg": "Remediation run seeded from task graph; batch F1 dispatched (5 Sonnet executors, high effort)"
-    },
-    {
-      "time": "06:35:46",
-      "msg": "E2 done (workflowProgress exports WALKTHROUGH_STEP_COUNT/describeWalkthroughLength); JS 880/880; red-team batched with F1"
-    },
-    {
-      "time": "06:37:54",
-      "msg": "A2 done (panel.spillover.acknowledged default, normalize/pruneSpilloverAcks, 6 tests); transient persist.test failure observed = B1 in flight"
-    },
-    {
-      "time": "06:38:24",
-      "msg": "B1 done (PROTECTED_CAP=3, truthful return, +3 tests, JS 886/886); Opus red-team dispatched"
-    },
-    {
-      "time": "06:39:18",
-      "msg": "A1 done (resolveMeasurementFluorophores, note kept, bounds exported, +7 tests); JS 891/891"
-    },
-    {
-      "time": "06:43:03",
-      "msg": "E1 done (non-Latin names -> named error/warning via a shared non-enumerable key; validateTargetPath documented as filename check); JS 899/899; red-team dispatched with the side-channel + design-step gap as targets"
-    },
-    {
-      "time": "06:45:15",
-      "msg": "B1 PASS (5 non-blocking problems: pre-existing rollback flaw -> follow-up; stale comment fixed in warm context; appController prose -> B2 prompt)"
-    },
-    {
-      "time": "06:45:33",
-      "msg": "B1 committed; F2 partial dispatch (B2, B3, B4)"
-    },
-    {
-      "time": "06:50:17",
-      "msg": "A1/A2 red-team: 2 real defects (bounds constant vs producer; ack ids variant vs canonical) fixed in warm context + boundary default for v6 saves; E2 pass. F1 engine files committed (assay.js held for B4). A3 dispatched"
-    },
-    {
-      "time": "06:54:14",
-      "msg": "E1 FAIL: issues die inside planFilenames (never rendered by design.js/conformance); 'GFP,DAPI' warns on its own separator; message quotes pre-uppercase token. Retry queued after A3 (conformance.js contention) with a plain sanitizationLossIssues export"
-    },
-    {
-      "time": "06:54:31",
-      "msg": "B2 done (preserveOpenStudy for restore/import/blank/example; import error humanized; prose honest; +4 test files/cases); red-team dispatched. B2 confirms D8 (storageScope export list) is B3's"
-    },
-    {
-      "time": "06:55:23",
-      "msg": "B4 done (empty array/object = clear in store.js; groupSeedLevels active-only; copy-groups excludes source, disabled when no groups); red-team dispatched on the widened clear rule"
-    },
-    {
-      "time": "06:57:17",
-      "msg": "B3 done (ownedScopedKeys, scoped clearAll, guided-state reload, scope-aware toast; Python 88/88 so D8 build-gate break cleared); red-team dispatched"
-    },
-    {
-      "time": "06:57:44",
-      "msg": "A3 done (conformance uses resolver + acks; issues carry assayId/assayLabel/stepId; isBlockingSeverity); red-team dispatched. E1 retry dispatched with red-team evidence"
-    },
-    {
-      "time": "07:02:38",
-      "msg": "B4 FAIL (2 major, 2 minor, 1 nit); provenance promise itself upheld (no WEAK writer can refill user-emptied paths). Retry dispatched"
-    },
-    {
-      "time": "07:03:55",
-      "msg": "B2 PASS (1 moderate, 3 minor): persist rollback now restores the pre-save ring; preserveOpenStudy cancels the pending timer and does ONE protected save. Minor #3/#4 and shell.js:378 wording -> D1 prompt"
-    },
-    {
-      "time": "07:05:16",
-      "msg": "B2 attacks re-run: 26/32 pass with orchestrator fixes vs 16/32 without; remaining 6 = red-team's documented minors/nits (mislabel on shell throw after import; missing-slot restore marks open study failed; restoring oldest unprotected slot evicts it) -> follow-ups in report"
-    },
-    {
-      "time": "07:08:18",
-      "msg": "A3 red-team: 2 blocking on family variants -> fluorophoreEntryId (canonical::variant) now shared by flagPanelOverlaps pairKey and acks; 'Assay N' fallback -> 'Measurement N'. B2+B3 committed 3c44de9. A3 commit waits for E1 retry (shared conformance.js)"
-    },
-    {
-      "time": "07:08:29",
-      "msg": "D2, D3 dispatched (D2 must not edit guide.js; D3 owns it)"
-    },
-    {
-      "time": "07:12:01",
-      "msg": "B4 retry done (isEmptyValue in provenance.js: recursive arrays, plain objects only; migrate() heals STRONG-over-empty design.groups slots; button state recomputed); red-team round 2 dispatched"
-    },
-    {
-      "time": "07:12:30",
-      "msg": "E1 retry done (sanitizationLossIssues export; planFilenames attaches per-row issues; design.js renders; conformance folds; letters/digits-only loss rule; final token quoted; live screenshots); red-team round 2 dispatched"
-    },
-    {
-      "time": "07:14:12",
-      "msg": "D3 done (five-step from E2, nav list = 5 real steps, plural verb, manual/index.html links, glossary five-stage); red-team batched with D2. D1 dispatched with B2's leftover minors"
-    },
-    {
-      "time": "07:17:31",
-      "msg": "D2 done (proceed not gated on copy; download fallback; channel-correct text; focus trap; openInNewTab); Guide handoff sentence applied by orchestrator; D2+D3 red-team dispatched"
-    },
-    {
-      "time": "07:22:01",
-      "msg": "E1 round 2 PASS (4 minors; #1 fixed in warm context; #2 tier, #3 name-builder surface, #4 export column -> follow-ups). A3+E1 committed"
-    },
-    {
-      "time": "07:23:11",
-      "msg": "B4 round 2 FAIL (WEAK empty payload bypassed canOverwrite) -> clearing exception restricted to STRONG writers + blank seed rows ignored; r2Attacks 9/9; committed. A4 dispatched"
-    },
-    {
-      "time": "07:23:42",
-      "msg": "F4 docs partial dispatch: V1 (0.21.0 cut + release-notes single source), V3 (README), V4 (ROADMAP/TASKS/.github). V5 waits on D2D3 commit + V1; V2/V6 depend on V1"
-    },
-    {
-      "time": "07:25:32",
-      "msg": "D1 done (toast queue, 30s ticker, restore-row labels, honest confirms, B2 minors #3/#4); study.js delete confirm aligned by orchestrator; red-team dispatched"
-    },
-    {
-      "time": "07:26:23",
-      "msg": "V3 done (README: 9 claims corrected with proofs); red-team batched with V1/V4"
-    },
-    {
-      "time": "07:26:53",
-      "msg": "D2D3 red-team: D3 PASS (manual mirrors of the feedback flow -> V5); D2 FAIL -> retry dispatched"
-    },
-    {
-      "time": "07:27:18",
-      "msg": "V4 done (17 rules, provenance paragraphs, blank first run, labels/visibility comments, TASKS review section); V3+V4 docs red-team dispatched"
-    },
-    {
-      "time": "07:31:02",
-      "msg": "A4 done (onSectionChanged hook, refreshHeader, isPageLive; 3 adopted cross-section cases red until A2a/b/c); A4 red-team + A2a/A2b/A2c/C2 dispatched"
-    },
-    {
-      "time": "07:32:28",
-      "msg": "V1 done (0.21.0; RELEASE constant drives hero/lede/footer; guard falsified; 'Previously in 0.19.0' section; Fixed list excludes unlanded UI work). V2 + V6 dispatched; V5 waits for V2"
-    },
-    {
-      "time": "07:36:25",
-      "msg": "D2 retry done (clipboard.js preserves focus for every caller; opener captured before await; copy channel offers download; download confirmation; non-vacuous test); red-team round 2 dispatched"
-    },
-    {
-      "time": "07:37:38",
-      "msg": "V6 done (overlapRules note honest about peak-only heuristics; DCFDA reason unified; sequential-scan scoped; pixel size; spinning-disk gets confocal rules; FMO 'three or more'; sources metadata)"
-    },
-    {
-      "time": "07:41:45",
-      "msg": "V2 done (foldContinuationLines; repo-relative links -> GitHub blob; 10 tests); V1+V2+V6 red-team + V5 dispatched. D1 PASS: tick no longer rebuilds Restore while menu open; confirm wording honest; import post-replace throw toasted"
-    },
-    {
-      "time": "10:54:49",
-      "msg": "OUTAGE 2 (07:45Z): session limit (Sonnet+Opus) killed A2c, C2, V5, D2r2 red-team, V1V2V6 red-team. Reset 10:50Z. Per lesson 42 the orchestrator (Fable) substitutes a declared warm-context loop: finish interrupted work, verify with the red-team scripts on disk, full suites, live CDP"
-    },
-    {
-      "time": "11:06:14",
-      "msg": "All 25 remediation tasks closed. Outage-2 substitutions declared per task. Final tree: JS 1011/1011, Python 88/88, build ok. Commits 2b34d2e fdb41ef 99eed97"
-    },
-    {
-      "time": "11:07:50",
-      "msg": "Report addendum + lessons 52-56 written; final commit next; push awaits user confirmation"
-    },
-    {
-      "time": "13:10:33",
-      "msg": "User: fix the 19 remaining findings with Sonnet high effort. R4-17 excluded (unreachable state). Verification by the orchestrator (suites + live CDP)"
-    },
-    {
-      "time": "13:25:45",
-      "msg": "Batch F5 done: 18 follow-ups fixed (R4-17 unreachable); orchestrator fixed pre-existing 'Readout: null' in studydoc.js"
+      "time": "11:15:42",
+      "msg": "Plan written; W1 dispatched (T1, S1)"
     }
   ],
-  "snapshot_at": "2026-09-12 13:25"
+  "snapshot_at": "2026-12-25 11:15"
 };
 /* CMA:EMBEDDED:END */
 
