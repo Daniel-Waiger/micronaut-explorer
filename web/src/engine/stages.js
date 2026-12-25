@@ -18,9 +18,11 @@
 // EXTRA notes attach to each rung), and a rule list that adds study-specific
 // notes onto individual stages.
 //
-// Pure module: no DOM, no store. Imports only evaluatePredicate.
+// Pure module: no DOM, no store. Imports only evaluatePredicate and the
+// technique-spelling helper.
 
 import { evaluatePredicate } from './predicate.js';
+import { withCanonicalModality } from '../core/technique.js';
 
 const STAGE_ID_PATTERN = /^[a-z0-9][a-z0-9-]*$/;
 const MIN_STAGE_BODY_LENGTH = 40;
@@ -185,9 +187,10 @@ export function loadStages(raw) {
  * which notes fired without needing a full stage backbone in hand.
  */
 export function selectStageNotes(rules, experiment) {
+  const view = withCanonicalModality(experiment);
   const matching = rules.filter((rule) => {
     try {
-      return evaluatePredicate(rule.when, experiment);
+      return evaluatePredicate(rule.when, view);
     } catch {
       return false;
     }

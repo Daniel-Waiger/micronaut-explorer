@@ -101,6 +101,19 @@ export function resolveTechnique(acquisition) {
   return { kind: kind ? kind.id : 'other', listed: false, label };
 }
 
+/**
+ * A shallow copy of `view` whose acquisition.modality is the listed
+ * technique's own spelling, so rules that compare the text exactly also match
+ * 'Confocal' or an alias. An unlisted or blank modality, or a non-object,
+ * comes back unchanged. Never mutates.
+ */
+export function withCanonicalModality(view) {
+  if (!isTechniqueViewObject(view) || !isTechniqueViewObject(view.acquisition)) return view;
+  const technique = findTechnique(view.acquisition.modality);
+  if (!technique) return view;
+  return { ...view, acquisition: { ...view.acquisition, modality: technique.label } };
+}
+
 /** A shallow copy of `view` with `technique: {kind, listed}` added; non-objects come back unchanged. */
 export function withTechniqueFacts(view) {
   if (!isTechniqueViewObject(view)) return view;

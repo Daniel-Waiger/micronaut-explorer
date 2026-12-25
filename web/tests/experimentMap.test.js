@@ -331,7 +331,7 @@ test('the map measurement, study document, exports and design progress agree on 
   assert.equal(designStepState(bare), 'complete');
 });
 
-test('advisor.json: apart from the contrast-agent wording, only the replicate tip changed, and only its body', (t) => {
+test('advisor.json: apart from surfaces, the pixel-size sentence and the contrast-agent wording, only the replicate tip changed, and only its body', (t) => {
   let before;
   try {
     before = JSON.parse(execFileSync('git', ['show', 'HEAD:web/kb/advisor.json'], {
@@ -345,8 +345,10 @@ test('advisor.json: apart from the contrast-agent wording, only the replicate ti
   const list = (doc) => (Array.isArray(doc) ? doc : doc.rules);
   const ID = 'em-replicates-often-dont-apply';
   const WORDING_ID = 'em-markers-are-contrast-agents';
-  const blankBody = (rules) => rules.map((rule) => {
-    if (rule.id === ID) return { ...rule, body: '' };
+  // Surfaces (all rules) and smallest-feature-pixel-size's body are pinned by
+  // advisor.test.js, so they are blanked here.
+  const blankBody = (rules) => rules.map(({ surfaces, ...rule }) => {
+    if (rule.id === ID || rule.id === 'smallest-feature-pixel-size') return { ...rule, body: '' };
     return rule.id === WORDING_ID ? { ...rule, title: '', body: '' } : rule;
   });
   assert.deepEqual(blankBody(list(after)), blankBody(list(before)));
