@@ -107,6 +107,7 @@ function attachEnterCommit(el) {
 // checkbox group): `custom.read()` returns the current values as an array and
 // `custom.onReady(sync)` hands back the cue refresher for inputs added later.
 function withUnsavedCue(element, initialValue, watchInputs, custom) {
+  const read = custom?.read;
   const wrapper = document.createElement('div');
   wrapper.className = 'question-control-wrapper';
   wrapper.appendChild(element);
@@ -121,14 +122,16 @@ function withUnsavedCue(element, initialValue, watchInputs, custom) {
   // after they were pre-filled -- a scalar `initialValue` (90 minutes) never
   // equals the joined '1\u000030' the inputs hold, so a prefilled control
   // would read as Unsaved on first paint (Copilot review on PR #20).
-  const signature = custom
-    ? custom.read
+  const signature = read
+    ? read
     : () => watchInputs.map((input) => (input && input.value !== undefined ? String(input.value) : ''));
-  const baseline = signature().join('\u0000');
+  let baseline = signature().join('\u0000');
 
+  // `custom.clearable` (list-backed questions): emptying a held value is a
+  // change that Confirm will save, so it shows as unsaved too.
   function sync() {
     const parts = signature();
-    const allEmpty = parts.every((part) => part.trim() === '');
+    const allEmpty = !custom?.clearable && parts.every((part) => part.trim() === '');
     cue.hidden = allEmpty || parts.join('\u0000') === baseline;
   }
 
@@ -138,9 +141,39 @@ function withUnsavedCue(element, initialValue, watchInputs, custom) {
     input.addEventListener('change', sync);
   }
   sync();
-  if (custom && custom.onReady) custom.onReady(sync);
+  if (custom && custom.onReady) {
+    custom.onReady(sync, () => {
+      baseline = signature().join('\u0000');
+      sync();
+    });
+  }
 
   return wrapper;
+}
+
+// Lets a caller keep a control across a repaint or a sibling's refresh:
+// getDraft/setDraft carry what is on screen, isDirty says whether the user
+// changed it, and setValue shows a newly stored value as the painted state.
+function withDraft(control, { read, write, show, hooks }) {
+  let painted = JSON.stringify(read());
+  return {
+    ...control,
+    getDraft: read,
+    setDraft: (draft) => {
+      write(draft);
+      hooks.sync?.();
+    },
+    isDirty: () => JSON.stringify(read()) !== painted,
+    setValue: (value) => {
+      show(value);
+      painted = JSON.stringify(read());
+      hooks.rebase?.();
+    },
+  };
+}
+
+function storedText(value) {
+  return value === undefined || value === null ? '' : String(value);
 }
 
 // 'multi': a checkbox group. A stored value the groups do not offer stays
@@ -159,6 +192,9 @@ function buildMultiControl(question, initialValue, groups, inputClass) {
 
   const boxes = [];
   const boxesByKey = new Map();
+  let addInput = null;
+  let addTyped = () => {};
+  const hooks = {};
   let syncCue = () => {};
   const getValue = () => boxes.filter((box) => box.checked).map((box) => box.value);
 
@@ -211,7 +247,8 @@ function buildMultiControl(question, initialValue, groups, inputClass) {
     button.className = 'multi-add-button';
     button.textContent = 'Add';
 
-    const addTyped = () => {
+    addInput = input;
+    addTyped = () => {
       const text = input.value.trim();
       if (!text) return;
       const existing = boxesByKey.get(text.toLowerCase());
@@ -235,11 +272,39 @@ function buildMultiControl(question, initialValue, groups, inputClass) {
 
   const element = withUnsavedCue(fieldset, undefined, [], {
     read: getValue,
-    onReady: (sync) => {
+    clearable: Boolean(question.optionList),
+    onReady: (sync, rebase) => {
       syncCue = sync;
+      hooks.sync = sync;
+      hooks.rebase = rebase;
     },
   });
-  return { element, getValue, multi: true };
+
+  function checkOnly(values) {
+    const wanted = uniqueMultiValues(values);
+    const keys = new Set(wanted.map((value) => value.toLowerCase()));
+    for (const box of boxes) box.checked = keys.has(box.value.toLowerCase());
+    for (const value of wanted) {
+      if (!boxesByKey.has(value.toLowerCase())) addBox(value, true);
+    }
+  }
+
+  const control = withDraft(
+    { element, getValue, multi: true },
+    {
+      read: () => ({ checked: getValue(), pending: addInput ? addInput.value : '' }),
+      write: (draft) => {
+        checkOnly(draft.checked);
+        if (addInput) addInput.value = draft.pending;
+      },
+      show: (value) => checkOnly(value ?? []),
+      hooks,
+    },
+  );
+  // Text still in the add box counts as added when the question is confirmed.
+  control.flush = () => addTyped();
+  control.isNotSet = () => getValue().length === 0;
+  return control;
 }
 
 /**
@@ -344,7 +409,24 @@ export function buildQuestionControl(question, initialValue, options = {}) {
       ? localDateInputValue()
       : initialValue;
     attachEnterCommit(input);
-    return { element: withUnsavedCue(input, input.value, [input]), getValue: () => input.value };
+    const hooks = {};
+    const element = withUnsavedCue(input, input.value, [input], {
+      onReady: (sync, rebase) => Object.assign(hooks, { sync, rebase }),
+    });
+    return withDraft(
+      { element, getValue: () => input.value },
+      {
+        read: () => input.value,
+        write: (draft) => {
+          input.value = draft;
+        },
+        // An unanswered date keeps offering today, as on first paint.
+        show: (value) => {
+          input.value = storedText(value) || localDateInputValue();
+        },
+        hooks,
+      },
+    );
   }
 
   const groups = Array.isArray(options.optionGroups)
@@ -361,10 +443,13 @@ export function buildQuestionControl(question, initialValue, options = {}) {
     // option that ends up selected whenever no real value has been chosen
     // yet, so an untouched field reads as "nothing chosen", not as any
     // particular answer.
+    // A list-backed question can be un-answered again: there the blank is a
+    // real, selectable 'Not set'.
+    const clearable = Boolean(question.optionList);
     const blank = document.createElement('option');
     blank.value = '';
-    blank.textContent = 'Choose…';
-    blank.disabled = true;
+    blank.textContent = clearable ? 'Not set' : 'Choose…';
+    blank.disabled = !clearable;
     select.appendChild(blank);
     for (const group of groups) {
       let parent = select;
@@ -384,7 +469,26 @@ export function buildQuestionControl(question, initialValue, options = {}) {
     if (!question.allowOther) {
       if (initialValue !== undefined && initialValue !== null) select.value = initialValue;
       attachEnterCommit(select);
-      return { element: withUnsavedCue(select, select.value, [select]), getValue: () => select.value };
+      const hooks = {};
+      const element = withUnsavedCue(select, select.value, [select], {
+        clearable,
+        onReady: (sync, rebase) => Object.assign(hooks, { sync, rebase }),
+      });
+      const control = withDraft(
+        { element, getValue: () => select.value },
+        {
+          read: () => select.value,
+          write: (draft) => {
+            select.value = draft;
+          },
+          show: (value) => {
+            select.value = storedText(value);
+          },
+          hooks,
+        },
+      );
+      if (clearable) control.isNotSet = () => select.value === '';
+      return control;
     }
 
     // allowOther: a generic escape hatch for ANY choice question, not
@@ -419,15 +523,20 @@ export function buildQuestionControl(question, initialValue, options = {}) {
     // two sentinels this check exists to exclude) with an empty free-text
     // box beside it, making an untouched field look like a deliberate
     // 'Other' answer.
-    if (initialValue !== undefined && initialValue !== null && initialValue !== '') {
-      if (groups.some((group) => group.options.includes(initialValue))) {
-        select.value = initialValue;
-      } else {
-        select.value = OTHER_OPTION_VALUE;
-        otherInput.value = initialValue;
+    function showStored(value) {
+      otherInput.value = '';
+      select.value = '';
+      if (value !== undefined && value !== null && value !== '') {
+        if (groups.some((group) => group.options.includes(value))) {
+          select.value = value;
+        } else {
+          select.value = OTHER_OPTION_VALUE;
+          otherInput.value = value;
+        }
       }
+      syncOtherVisibility();
     }
-    syncOtherVisibility();
+    showStored(initialValue);
 
     const compositeWrapper = document.createElement('div');
     compositeWrapper.className = 'question-control-group';
@@ -437,10 +546,26 @@ export function buildQuestionControl(question, initialValue, options = {}) {
     attachEnterCommit(otherInput);
 
     const getValue = () => (select.value === OTHER_OPTION_VALUE ? otherInput.value : select.value);
-    return {
-      element: withUnsavedCue(compositeWrapper, undefined, [select, otherInput]),
-      getValue,
-    };
+    const hooks = {};
+    const element = withUnsavedCue(compositeWrapper, undefined, [select, otherInput], {
+      clearable,
+      onReady: (sync, rebase) => Object.assign(hooks, { sync, rebase }),
+    });
+    const control = withDraft(
+      { element, getValue },
+      {
+        read: () => [select.value, otherInput.value],
+        write: ([choice, text]) => {
+          select.value = choice;
+          otherInput.value = text;
+          syncOtherVisibility();
+        },
+        show: showStored,
+        hooks,
+      },
+    );
+    if (clearable) control.isNotSet = () => select.value === '';
+    return control;
   }
 
   const input = document.createElement('input');
@@ -451,7 +576,23 @@ export function buildQuestionControl(question, initialValue, options = {}) {
     input.value = initialValue;
   }
   attachEnterCommit(input);
-  return { element: withUnsavedCue(input, input.value, [input]), getValue: () => input.value };
+  const hooks = {};
+  const element = withUnsavedCue(input, input.value, [input], {
+    onReady: (sync, rebase) => Object.assign(hooks, { sync, rebase }),
+  });
+  return withDraft(
+    { element, getValue: () => input.value },
+    {
+      read: () => input.value,
+      write: (draft) => {
+        input.value = draft;
+      },
+      show: (value) => {
+        input.value = storedText(value);
+      },
+      hooks,
+    },
+  );
 }
 
 /** Coerce a control's raw string back to the question's declared type. */

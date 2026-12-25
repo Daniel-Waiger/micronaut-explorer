@@ -14,6 +14,7 @@
 // nothing about the store, scopeWrite, or provenance.
 
 import { buildQuestionControl } from './questionControl.js';
+import { isEmptyValue } from '../core/provenance.js';
 
 // Novice-only "Help me choose" expanders (zen-planner
 // experience-verbosity slice), keyed by the question's `field` path -- NOT
@@ -87,12 +88,15 @@ function appendChooserHelp(cell, question) {
  * confirmation button, with the box's current value -- the caller writes it
  * (STRONG) and is expected to re-render so `confirmed` flips. An empty box
  * is a no-op: an unfilled field is a skipped question, never a committed
- * blank.
+ * blank. The one exception is a list-backed question (`optionList`) that
+ * holds a value: confirming 'Not set' or an empty checkbox list commits ''
+ * or [], which clears it.
+ *
+ * Returns a Map from question field to {question, control, cell}.
  *
  * `optionGroupsFor(question)`, when given, supplies the grouped items
  * ([{label, options}]) for a question's choice or checkbox list; this module
- * stays store-agnostic. A multi question commits an array, and an empty array
- * is skipped like an empty box.
+ * stays store-agnostic. A multi question commits an array.
  *
  * `experience` ('novice' | 'occasional' | 'frequent' | null | undefined,
  * zen-planner experience-verbosity slice) is threaded straight from the
@@ -105,6 +109,7 @@ function appendChooserHelp(cell, question) {
  */
 export function renderFieldInterview(container, { questions, onCommit, experience, optionGroupsFor } = {}) {
   container.textContent = '';
+  const fields = new Map();
   const list = Array.isArray(questions) ? questions : [];
 
   if (list.length === 0) {
@@ -112,7 +117,7 @@ export function renderFieldInterview(container, { questions, onCommit, experienc
     empty.className = 'proposals-empty';
     empty.textContent = 'Nothing to fill in here right now.';
     container.appendChild(empty);
-    return;
+    return fields;
   }
 
   const grid = document.createElement('div');
@@ -194,11 +199,17 @@ export function renderFieldInterview(container, { questions, onCommit, experienc
     commitBtn.title = commitLabel;
     commitBtn.setAttribute('aria-label', commitLabel);
     commitBtn.addEventListener('click', () => {
+      control.flush?.();
       const raw = control.getValue();
       // Empty = skipped, never a committed blank. Number 0 (a real 0-minute
       // duration) is also treated as "nothing to schedule", matching
       // engine/render/ics.js, which omits a <= 0 stage.
-      if (raw === '' || raw === undefined || raw === null || (Array.isArray(raw) && raw.length === 0)) return;
+      if (raw === '' || raw === undefined || raw === null || (Array.isArray(raw) && raw.length === 0)) {
+        // An 'Add your own…' box left empty also reads '', but is not 'Not set'.
+        if (!control.isNotSet?.() || isEmptyValue(question.currentValue)) return;
+        if (typeof onCommit === 'function') onCommit(question, question.type === 'multi' ? [] : '');
+        return;
+      }
       if (typeof onCommit === 'function') onCommit(question, raw);
     });
     const actions = document.createElement('div');
@@ -209,5 +220,7 @@ export function renderFieldInterview(container, { questions, onCommit, experienc
 
     cell.appendChild(commitRow);
     grid.appendChild(cell);
+    fields.set(question.field || question.id, { question, control, cell });
   }
+  return fields;
 }

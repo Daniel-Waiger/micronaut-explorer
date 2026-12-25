@@ -10,6 +10,7 @@
 import { evaluatePredicate } from './predicate.js';
 import { getPath } from '../core/paths.js';
 import { isProvisional } from '../core/provenance.js';
+import { withTechniqueFacts } from '../core/technique.js';
 
 const KNOWN_QUESTION_TYPES = new Set(['text', 'choice', 'number', 'multi']);
 const DEFAULT_ANSWER_TAG = 'user';
@@ -184,11 +185,14 @@ export function nextQuestions(questions, experiment, limit, options = {}) {
     .filter((q) => !phaseFilter || q.phase === phaseFilter)
     .slice()
     .sort((a, b) => a.priority - b.priority);
+  // askWhen may gate on 'technique.kind' / 'technique.listed'; values are
+  // still read from the caller's own object.
+  const facts = withTechniqueFacts(experiment);
 
   for (const question of sorted) {
     if (askable.length >= cap) break;
     if (isSkipped(experiment, question.id)) continue;
-    if (!evaluatePredicate(question.askWhen, experiment)) continue;
+    if (!evaluatePredicate(question.askWhen, facts)) continue;
 
     const tag = slotTag(experiment, question.field);
     if (STRONG_TAGS.has(tag)) continue;
@@ -226,9 +230,10 @@ export function nextQuestions(questions, experiment, limit, options = {}) {
  */
 export function phaseQuestions(questions, experiment, phase) {
   const out = [];
+  const facts = withTechniqueFacts(experiment);
   for (const question of questions) {
     if (phase && question.phase !== phase) continue;
-    if (!evaluatePredicate(question.askWhen, experiment)) continue;
+    if (!evaluatePredicate(question.askWhen, facts)) continue;
     const tag = slotTag(experiment, question.field);
     out.push({
       ...question,

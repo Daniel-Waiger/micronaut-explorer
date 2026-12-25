@@ -14,6 +14,11 @@ import {
   answeredQuestions,
   unskipQuestion,
 } from '../src/engine/interview.js';
+import { isAssayScopedPath, scopeWrite } from '../src/core/assay.js';
+import { parseAndMigrateExperiment } from '../src/core/persist.js';
+import { emptyExperiment } from '../src/core/schema.js';
+import { createStore } from '../src/core/store.js';
+import { techniqueOptionGroups } from '../src/core/technique.js';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const questionsPath = path.join(here, '..', 'kb', 'questions.json');
 const realQuestionsRaw = JSON.parse(readFileSync(questionsPath, 'utf-8'));
@@ -195,13 +200,12 @@ test('the committed modality question offers Other and covers non-optical modali
   const modality = questions.find((q) => q.id === 'modality');
   assert.ok(modality, 'expected a modality question in the committed bank');
   assert.equal(modality.allowOther, true);
+  assert.equal(modality.optionList, 'modality');
   // Not every modality is optical -- SEM/TEM/Raman are what make biological/
   // technical replicates independently optional in the first place.
-  for (const expected of ['SEM', 'TEM', 'Raman']) {
-    assert.ok(
-      modality.options.includes(expected),
-      `expected '${expected}' among modality options, got ${JSON.stringify(modality.options)}`
-    );
+  const offered = techniqueOptionGroups().flatMap((group) => group.options);
+  for (const expected of ['SEM', 'TEM', 'Raman', 'AFM']) {
+    assert.ok(offered.includes(expected), `expected '${expected}' among modality options`);
   }
 });
 
@@ -216,6 +220,7 @@ test('an empty Experiment: nextQuestions(limit=8) returns at most 8, covering th
 
   const askable = nextQuestions(questions, bareExperiment(), 8);
   assert.ok(askable.length <= 8);
+  assert.equal(askable[0].id, 'modality');
 
   const fields = askable.map((q) => q.field);
   for (const namingField of [
@@ -223,10 +228,14 @@ test('an empty Experiment: nextQuestions(limit=8) returns at most 8, covering th
     'naming.fields.exptype',
     'naming.fields.sample',
     'naming.fields.magnification',
-    'naming.fields.markers',
   ]) {
     assert.ok(fields.includes(namingField), `expected ${namingField} within the first 8 questions`);
   }
+  // Labels are asked only once the technique says they apply.
+  assert.ok(!fields.includes('naming.fields.markers'));
+  const chosen = withSlot({ ...bareExperiment(), acquisition: {} }, 'acquisition.modality', 'user', 'confocal');
+  const after = nextQuestions(questions, chosen, 8).map((q) => q.field);
+  assert.ok(after.includes('naming.fields.markers'));
 });
 
 test('interviewProgress counts answered, skipped, askable and total', () => {
@@ -394,4 +403,118 @@ test('phaseQuestions with no phase argument returns every question, gating still
   const questions = phaseSampleQuestions();
   const all = phaseQuestions(questions, bareExperiment(), undefined);
   assert.deepEqual(all.map((q) => q.id).sort(), ['q1', 'q2', 'q3']); // q4 still gated out
+});
+
+// --- Modality first, per-family setting lists -----------------------------
+
+const listPack = JSON.parse(readFileSync(path.join(here, '..', 'kb', 'optionLists.json'), 'utf-8'));
+const SETTING_LIST_IDS = [
+  'objective', 'lightSources', 'detectors', 'acceleratingVoltage', 'electronDetectors',
+  'coating', 'probeMode', 'probeTip', 'scanSize', 'environment', 'excitationWavelength',
+];
+
+function techniqueView(modality, techniqueKind) {
+  return {
+    ...bareExperiment(),
+    acquisition: { modality, ...(techniqueKind ? { techniqueKind } : {}), settings: {} },
+  };
+}
+
+function microscopyIds(view) {
+  const { questions } = loadQuestions(realQuestionsRaw);
+  return phaseQuestions(questions, view, 'microscopy').map((q) => q.id);
+}
+
+test('every committed optionList names a real list, and modality has no inline options', () => {
+  const { questions, issues } = loadQuestions(realQuestionsRaw);
+  assert.deepEqual(issues, []);
+  const known = new Set(['modality', 'techniqueKind', ...Object.keys(listPack.lists)]);
+  const listed = questions.filter((q) => q.optionList);
+  assert.equal(listed.length, 13);
+  for (const q of listed) assert.ok(known.has(q.optionList), `${q.id}: unknown list '${q.optionList}'`);
+  const modality = questions.find((q) => q.id === 'modality');
+  assert.equal(modality.optionList, 'modality');
+  assert.equal(modality.options, undefined);
+  for (const id of SETTING_LIST_IDS) {
+    const q = questions.find((item) => item.id === id);
+    assert.ok(q, `missing question ${id}`);
+    assert.equal(q.optional, true, id);
+    assert.equal(q.allowOther, true, id);
+    assert.equal(q.phase, 'microscopy', id);
+  }
+});
+
+test('with no modality chosen, only the technique-independent questions (and magnification) show', () => {
+  assert.deepEqual(microscopyIds(techniqueView('')), [
+    'modality', 'date', 'exptype', 'sample', 'magnification', 'instrument', 'smallestFeature', 'notes',
+  ]);
+});
+
+test('the microscopy questions follow the technique family', () => {
+  const table = [
+    ['confocal', undefined,
+      ['markers', 'objective', 'lightSources', 'detectors'],
+      ['magnification', 'techniqueKind', 'acceleratingVoltage', 'probeMode']],
+    ['SEM', undefined,
+      ['markers', 'magnification', 'acceleratingVoltage', 'electronDetectors', 'coating'],
+      ['objective', 'techniqueKind']],
+    ['AFM', undefined,
+      ['probeMode', 'probeTip', 'scanSize', 'environment'],
+      ['markers', 'magnification', 'objective']],
+    ['Raman', undefined,
+      ['objective', 'excitationWavelength'],
+      ['markers', 'magnification']],
+    ['lattice light-sheet', undefined,
+      ['techniqueKind', 'markers', 'magnification'],
+      ['objective']],
+    ['lattice light-sheet', 'Fluorescence light microscopy',
+      ['techniqueKind', 'objective', 'lightSources'],
+      ['magnification']],
+  ];
+  for (const [modality, kind, included, excluded] of table) {
+    const ids = microscopyIds(techniqueView(modality, kind));
+    assert.equal(ids[0], 'modality', modality);
+    for (const id of included) assert.ok(ids.includes(id), `${modality}/${kind}: expected ${id} in ${ids}`);
+    for (const id of excluded) assert.ok(!ids.includes(id), `${modality}/${kind}: unexpected ${id}`);
+  }
+});
+
+test('a study that already holds labels keeps showing the labels box', () => {
+  const table = [
+    ['', undefined, false],
+    ['', 'DAPI', true],
+    ['AFM', 'x', true],
+    ['AFM', undefined, false],
+  ];
+  for (const [modality, markers, shown] of table) {
+    const view = techniqueView(modality);
+    if (markers) view.naming = { ...view.naming, fields: { ...view.naming?.fields, markers } };
+    else if (view.naming?.fields) view.naming = { ...view.naming, fields: { ...view.naming.fields, markers: '' } };
+    assert.equal(microscopyIds(view).includes('markers'), shown, `${modality}/${markers}`);
+  }
+});
+
+test('nextQuestions gates on technique facts without mutating the view it was given', () => {
+  const view = techniqueView('AFM');
+  const before = JSON.stringify(view);
+  const { questions } = loadQuestions(realQuestionsRaw);
+  const ids = nextQuestions(questions, view, undefined, { phase: 'microscopy' }).map((q) => q.id);
+  assert.ok(ids.includes('probeMode'));
+  assert.ok(!ids.includes('markers'));
+  phaseQuestions(questions, view, 'microscopy');
+  assert.equal(JSON.stringify(view), before);
+  assert.equal('technique' in view, false);
+});
+
+test('a nested acquisition.settings value and its provenance survive store write, export and import', () => {
+  const study = emptyExperiment();
+  const assayId = study.assays[0].id;
+  const store = createStore(study);
+  const address = scopeWrite(study, 'acquisition.settings.probeMode', assayId);
+  assert.equal(isAssayScopedPath('acquisition.settings.probeMode'), true);
+  assert.equal(store.setPath(address.path, 'Tapping', 'user', { slotKey: address.slotKey }), true);
+  const slotKey = `assay:${assayId}.acquisition.settings.probeMode`;
+  const { experiment: loaded } = parseAndMigrateExperiment(JSON.stringify(store.get()));
+  assert.equal(loaded.assays[0].acquisition.settings.probeMode, 'Tapping');
+  assert.equal(loaded.provenance.slots[slotKey].tag, 'user');
 });

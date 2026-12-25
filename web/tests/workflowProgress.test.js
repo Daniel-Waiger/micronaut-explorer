@@ -1,10 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { assayView } from '../src/core/assay.js';
 import { emptyExperiment } from '../src/core/schema.js';
 import { createDefaultStudy } from '../src/core/defaultStudy.js';
 import { checkConformance } from '../src/engine/conformance.js';
 import { decisionTriage } from '../src/engine/decisionTriage.js';
 import { buildExperimentMap } from '../src/engine/experimentMap.js';
+import { loadQuestions, phaseQuestions } from '../src/engine/interview.js';
 import { measurementStatus } from '../src/engine/measurementStatus.js';
 import {
   deriveWorkflowProgress,
@@ -327,4 +330,53 @@ test('WALKTHROUGH_STEP_COUNT mirrors PRIMARY_WORKFLOW length and describeWalkthr
   assert.equal(WALKTHROUGH_STEP_COUNT, 5);
   assert.equal(describeWalkthroughLength(), 'five-step');
   assert.ok(Object.isFrozen(PRIMARY_WORKFLOW));
+});
+
+const REAL_QUESTIONS = loadQuestions(
+  JSON.parse(readFileSync(new URL('../kb/questions.json', import.meta.url), 'utf-8'))
+).questions;
+
+function microscopyStep(study) {
+  const report = checkConformance(study, realKb(), NAMING_CONFIG, BASE_TEMPLATE);
+  return deriveWorkflowProgress(study, report, REAL_QUESTIONS).assays[0].steps.microscopy;
+}
+
+function confirmField(study, field, value) {
+  const assay = study.assays[0];
+  const segments = field.split('.');
+  let cursor = assay;
+  for (const segment of segments.slice(0, -1)) cursor = cursor[segment];
+  cursor[segments[segments.length - 1]] = value;
+  study.provenance.slots[`assay:${assay.id}.${field}`] = { tag: 'user', detail: null };
+}
+
+test('unanswered optional settings do not stop the microscopy phase completing', () => {
+  const study = emptyExperiment();
+  confirmField(study, 'acquisition.modality', 'confocal');
+  const view = assayView(study, study.assays[0].id);
+  const required = phaseQuestions(REAL_QUESTIONS, view, 'microscopy').filter((q) => !q.optional);
+  for (const question of required) {
+    if (question.id !== 'modality') confirmField(study, question.field, 'x');
+  }
+  const step = microscopyStep(study);
+  assert.equal(step.state, 'complete');
+  assert.equal(step.total, required.length);
+  assert.equal(step.confirmed, required.length);
+});
+
+test('a value in an optional setting alone makes the phase in-progress, an emptied list does not', () => {
+  const questions = [
+    { id: 'sample', field: 'naming.fields.sample', phase: 'microscopy', priority: 1 },
+    { id: 'detectors', field: 'acquisition.settings.detectors', phase: 'microscopy', priority: 2, optional: true },
+  ];
+  const study = emptyExperiment();
+  const report = checkConformance(study, realKb(), NAMING_CONFIG, BASE_TEMPLATE);
+  const step = () => deriveWorkflowProgress(study, report, questions).assays[0].steps.microscopy;
+
+  study.assays[0].acquisition.settings.detectors = [];
+  assert.deepEqual(step(), { state: 'not-started', confirmed: 0, total: 1 });
+  confirmField(study, 'acquisition.settings.detectors', ['PMT']);
+  assert.deepEqual(step(), { state: 'in-progress', confirmed: 0, total: 1 });
+  confirmField(study, 'naming.fields.sample', 'ABC01');
+  assert.deepEqual(step(), { state: 'complete', confirmed: 1, total: 1 });
 });

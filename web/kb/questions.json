@@ -39,22 +39,53 @@
     "id": "magnification",
     "prompt": "What magnification is this acquired at?",
     "label": "Magnification",
-    "placeholder": "e.g. X40, X100",
-    "why": "The zoom level or objective, like 40x or 100x -- lets you filter your files later (e.g. finding every 63x acquisition).",
+    "placeholder": "e.g. 20000x",
+    "why": "Recorded in the filename so files can be filtered by magnification.",
     "field": "naming.fields.magnification",
     "type": "text",
+    "askWhen": {
+      "not": {
+        "in": [
+          "technique.kind",
+          [
+            "fluorescence",
+            "light-label-free",
+            "spectroscopy",
+            "probe"
+          ]
+        ]
+      }
+    },
     "priority": 40,
     "tag": "user",
     "phase": "microscopy"
   },
   {
     "id": "markers",
-    "prompt": "Which markers or fluorophores are you imaging?",
-    "label": "Markers",
-    "placeholder": "e.g. DAPI-GFP",
-    "why": "The stains, dyes, or fluorescent proteins you are imaging, like DAPI or GFP -- the main thing collaborators search filenames for.",
+    "prompt": "Which labels, stains or contrast agents does this measurement use?",
+    "label": "Labels / contrast",
+    "placeholder": "e.g. DAPI-GFP, or NONE",
+    "why": "Dyes, fluorescent proteins, stains, coatings or contrast agents. Type NONE for label-free work. Used in the filename; for fluorescence it also feeds the spillover check and the control suggestions.",
     "field": "naming.fields.markers",
     "type": "text",
+    "askWhen": {
+      "any": [
+        {
+          "in": [
+            "technique.kind",
+            [
+              "fluorescence",
+              "light-label-free",
+              "electron",
+              "other"
+            ]
+          ]
+        },
+        {
+          "exists": "naming.fields.markers"
+        }
+      ]
+    },
     "priority": 50,
     "tag": "user",
     "phase": "microscopy"
@@ -114,23 +145,264 @@
     "id": "modality",
     "prompt": "What imaging modality is this?",
     "label": "Modality",
-    "why": "Confocal, widefield, and STED each have different pitfalls worth flagging here. Not every modality is optical: SEM/TEM/Raman samples typically have no biological or technical replicates in the usual sense, which is why those are separate, independently-optional questions.",
+    "why": "The technique decides which settings and checks are offered below. Pick the closest match, or add your own.",
     "field": "acquisition.modality",
     "type": "choice",
-    "options": [
-      "confocal",
-      "widefield",
-      "spinning-disk confocal",
-      "two-photon",
-      "TIRF",
-      "STED",
-      "light-sheet",
-      "SEM",
-      "TEM",
-      "Raman"
-    ],
+    "optionList": "modality",
     "allowOther": true,
-    "priority": 100,
+    "priority": 5,
+    "tag": "user",
+    "phase": "microscopy"
+  },
+  {
+    "id": "techniqueKind",
+    "prompt": "What kind of technique is this?",
+    "label": "Modality family",
+    "why": "This technique is not in the built-in list, so the app cannot tell which settings and checks apply. Choosing a family shows the matching ones.",
+    "field": "acquisition.techniqueKind",
+    "type": "choice",
+    "optionList": "techniqueKind",
+    "askWhen": {
+      "all": [
+        {
+          "exists": "acquisition.modality"
+        },
+        {
+          "eq": [
+            "technique.listed",
+            false
+          ]
+        }
+      ]
+    },
+    "priority": 6,
+    "tag": "user",
+    "phase": "microscopy"
+  },
+  {
+    "id": "objective",
+    "prompt": "Which objective?",
+    "label": "Objective",
+    "why": "The objective used for this measurement, recorded in the plan and exports. Its magnification is used for the filename unless you type a different one in the Data plan.",
+    "field": "acquisition.objective",
+    "type": "choice",
+    "optionList": "objective",
+    "allowOther": true,
+    "optional": true,
+    "askWhen": {
+      "in": [
+        "technique.kind",
+        [
+          "fluorescence",
+          "light-label-free",
+          "spectroscopy"
+        ]
+      ]
+    },
+    "priority": 41,
+    "tag": "user",
+    "phase": "microscopy"
+  },
+  {
+    "id": "lightSources",
+    "prompt": "Which light sources or laser lines?",
+    "label": "Light sources / laser lines",
+    "why": "The light sources or laser lines used for excitation, recorded in the plan and exports.",
+    "field": "acquisition.settings.lightSources",
+    "type": "multi",
+    "optionList": "lightSource",
+    "allowOther": true,
+    "optional": true,
+    "askWhen": {
+      "eq": [
+        "technique.kind",
+        "fluorescence"
+      ]
+    },
+    "priority": 42,
+    "tag": "user",
+    "phase": "microscopy"
+  },
+  {
+    "id": "detectors",
+    "prompt": "Which detectors?",
+    "label": "Detectors",
+    "why": "The detectors or cameras that collect the image, recorded in the plan and exports.",
+    "field": "acquisition.settings.detectors",
+    "type": "multi",
+    "optionList": "detector",
+    "allowOther": true,
+    "optional": true,
+    "askWhen": {
+      "in": [
+        "technique.kind",
+        [
+          "fluorescence",
+          "light-label-free"
+        ]
+      ]
+    },
+    "priority": 43,
+    "tag": "user",
+    "phase": "microscopy"
+  },
+  {
+    "id": "acceleratingVoltage",
+    "prompt": "What accelerating voltage?",
+    "label": "Accelerating voltage",
+    "why": "The voltage that accelerates the electron beam, recorded in the plan and exports.",
+    "field": "acquisition.settings.acceleratingVoltage",
+    "type": "choice",
+    "optionList": "acceleratingVoltage",
+    "allowOther": true,
+    "optional": true,
+    "askWhen": {
+      "eq": [
+        "technique.kind",
+        "electron"
+      ]
+    },
+    "priority": 42,
+    "tag": "user",
+    "phase": "microscopy"
+  },
+  {
+    "id": "electronDetectors",
+    "prompt": "Which detectors or signals?",
+    "label": "Detectors / signals",
+    "why": "The detectors or signals that form the image or spectrum, recorded in the plan and exports.",
+    "field": "acquisition.settings.electronDetectors",
+    "type": "multi",
+    "optionList": "electronDetector",
+    "allowOther": true,
+    "optional": true,
+    "askWhen": {
+      "eq": [
+        "technique.kind",
+        "electron"
+      ]
+    },
+    "priority": 43,
+    "tag": "user",
+    "phase": "microscopy"
+  },
+  {
+    "id": "coating",
+    "prompt": "What coating, if any?",
+    "label": "Coating",
+    "why": "Any conductive or contrast layer applied to the specimen, recorded in the plan and exports.",
+    "field": "acquisition.settings.coating",
+    "type": "choice",
+    "optionList": "coating",
+    "allowOther": true,
+    "optional": true,
+    "askWhen": {
+      "eq": [
+        "technique.kind",
+        "electron"
+      ]
+    },
+    "priority": 44,
+    "tag": "user",
+    "phase": "microscopy"
+  },
+  {
+    "id": "probeMode",
+    "prompt": "Which imaging mode?",
+    "label": "Imaging mode",
+    "why": "How the probe interacts with the surface while scanning, recorded in the plan and exports.",
+    "field": "acquisition.settings.probeMode",
+    "type": "choice",
+    "optionList": "probeMode",
+    "allowOther": true,
+    "optional": true,
+    "askWhen": {
+      "eq": [
+        "technique.kind",
+        "probe"
+      ]
+    },
+    "priority": 42,
+    "tag": "user",
+    "phase": "microscopy"
+  },
+  {
+    "id": "probeTip",
+    "prompt": "Which probe or tip?",
+    "label": "Probe / tip",
+    "why": "The probe or tip used to scan the surface, recorded in the plan and exports.",
+    "field": "acquisition.settings.probeTip",
+    "type": "choice",
+    "optionList": "probeTip",
+    "allowOther": true,
+    "optional": true,
+    "askWhen": {
+      "eq": [
+        "technique.kind",
+        "probe"
+      ]
+    },
+    "priority": 43,
+    "tag": "user",
+    "phase": "microscopy"
+  },
+  {
+    "id": "scanSize",
+    "prompt": "What scan size?",
+    "label": "Scan size",
+    "why": "The lateral size of the area scanned, recorded in the plan and exports.",
+    "field": "acquisition.settings.scanSize",
+    "type": "choice",
+    "optionList": "scanSize",
+    "allowOther": true,
+    "optional": true,
+    "askWhen": {
+      "eq": [
+        "technique.kind",
+        "probe"
+      ]
+    },
+    "priority": 44,
+    "tag": "user",
+    "phase": "microscopy"
+  },
+  {
+    "id": "environment",
+    "prompt": "In what environment?",
+    "label": "Environment",
+    "why": "The medium or atmosphere around the sample during the measurement, recorded in the plan and exports.",
+    "field": "acquisition.settings.environment",
+    "type": "choice",
+    "optionList": "environment",
+    "allowOther": true,
+    "optional": true,
+    "askWhen": {
+      "eq": [
+        "technique.kind",
+        "probe"
+      ]
+    },
+    "priority": 45,
+    "tag": "user",
+    "phase": "microscopy"
+  },
+  {
+    "id": "excitationWavelength",
+    "prompt": "What excitation wavelength?",
+    "label": "Excitation wavelength",
+    "why": "The wavelength used to excite the sample, recorded in the plan and exports.",
+    "field": "acquisition.settings.excitationWavelength",
+    "type": "choice",
+    "optionList": "excitationWavelength",
+    "allowOther": true,
+    "optional": true,
+    "askWhen": {
+      "eq": [
+        "technique.kind",
+        "spectroscopy"
+      ]
+    },
+    "priority": 42,
     "tag": "user",
     "phase": "microscopy"
   },

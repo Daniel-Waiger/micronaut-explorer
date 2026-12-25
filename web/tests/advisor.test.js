@@ -21,6 +21,7 @@ import { emptyExperiment } from '../src/core/schema.js';
 import { assayView, firstAssayId } from '../src/core/assay.js';
 import { getPath } from '../src/core/paths.js';
 import { NAMING_CONFIG } from '../src/engine/namingConfig.js';
+import { techniqueOptionGroups } from '../src/core/technique.js';
 
 function validRule(overrides = {}) {
   return {
@@ -417,6 +418,7 @@ const realAdvisorRaw = JSON.parse(readFileSync(advisorPath, 'utf-8'));
 
 const questionsPath = path.join(here, '..', 'kb', 'questions.json');
 const realQuestionsRaw = JSON.parse(readFileSync(questionsPath, 'utf-8'));
+const LISTED_TECHNIQUES = techniqueOptionGroups().flatMap((group) => group.options);
 
 // Mirrors ui/steps/naming.js's NAMING_CONFIG.template exactly. Duplicated as
 // a local literal rather than imported, for the same reason plan.test.js
@@ -513,8 +515,12 @@ test('every questions.json field resolves to a REAL path on the assay view (or a
   for (const match of REAL_NAMING_TEMPLATE.matchAll(/\{([^{}]+)\}/g)) {
     realPaths.add(`naming.fields.${match[1]}`);
   }
+  // acquisition.settings is an open map of per-technique settings: a new
+  // assay has it empty, so a key beneath it cannot be collected above.
+  assert.ok(realPaths.has('acquisition.settings'));
   for (const q of realQuestionsRaw) {
     assert.ok(typeof q.field === 'string' && q.field, `question '${q.id}' has no field`);
+    if (/^acquisition\.settings\.[A-Za-z]+$/.test(q.field)) continue;
     assert.ok(realPaths.has(q.field), `question '${q.id}' writes to a dead path '${q.field}'`);
   }
 });
@@ -576,7 +582,7 @@ test('every committed rule fires on at least one experiment (the never-fires gua
   // Every committed rule today is either modality-gated or gated on
   // acquisition.smallestFeatureNm being set (the Nyquist tip) -- a future
   // rule keyed on some OTHER field will need a fixture added here too.
-  const modalityCandidates = [...(realQuestionsRaw.find((q) => q.id === 'modality')?.options || []), 'sted', 'confocal'];
+  const modalityCandidates = [...LISTED_TECHNIQUES, 'sted', 'confocal'];
   const experimentCandidates = [
     ...modalityCandidates.map((modality) => {
       const exp = emptyExperiment();
@@ -691,8 +697,8 @@ test('every rule touching narrative.text is exercised by a MULTI-LINE fixture', 
 });
 
 test('every modality-gated rule targets at least one EXACT spelling from the real modality options', () => {
-  const modalityOptions = realQuestionsRaw.find((q) => q.id === 'modality')?.options || [];
-  assert.ok(modalityOptions.length > 0, 'expected to find the modality question in the real question bank');
+  const modalityOptions = LISTED_TECHNIQUES;
+  assert.ok(modalityOptions.length > 0, 'expected the technique registry to list modalities');
   const { rules } = loadAdvisorRules(realAdvisorRaw);
   for (const rule of rules) {
     const used = new Set();
@@ -712,9 +718,7 @@ test('every committed rule names a concept, and never just restates its trigger'
   // (spectral spillover) and not merely echo WHEN it applies (modality is
   // confocal). A concept that is just the modality name would be the exact
   // conflation this field was added to fix.
-  const modalityOptions = (realQuestionsRaw.find((q) => q.id === 'modality')?.options || []).map((o) =>
-    o.toLowerCase()
-  );
+  const modalityOptions = LISTED_TECHNIQUES.map((o) => o.toLowerCase());
   const { rules } = loadAdvisorRules(realAdvisorRaw);
   for (const rule of rules) {
     assert.ok(rule.concept && rule.concept.length > 2, `rule '${rule.id}' has no usable concept`);

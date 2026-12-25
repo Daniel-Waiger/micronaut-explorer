@@ -13,6 +13,7 @@ function seeded() {
   const experiment = emptyExperiment();
   const assay = experiment.assays[0];
   assay.label = 'Membrane integrity';
+  assay.acquisition.modality = 'confocal';
   assay.naming = { fields: { modality: 'CONFOCAL', exptype: 'MEMB', markers: 'PI', magnification: 'X40', sample: 'XYZ02' } };
   assay.panel = {
     targets: [],
@@ -97,7 +98,7 @@ test('(d) conjugation select and remove button carry accessible names that inclu
 test('(e) Enter in the markers interview box commits the value (V4-N2)', () => {
   const { stub, store, main } = mount();
   try {
-    const input = all(main, 'input').find((i) => i.id === 'field-interview-markers' || (i.placeholder || '') === 'e.g. DAPI-GFP');
+    const input = all(main, 'input').find((i) => i.id === 'field-interview-markers' || (i.placeholder || '') === 'e.g. DAPI-GFP, or NONE');
     assert.ok(input, 'markers interview box present');
     input.focus();
     input.value = 'GFP';

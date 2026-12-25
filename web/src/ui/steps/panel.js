@@ -59,6 +59,7 @@ import { loadQuestions, phaseQuestions } from '../../engine/interview.js';
 import { editTagFor } from '../../core/provenance.js';
 import { coerceAnswer } from '../questionControl.js';
 import { renderFieldInterview } from '../fieldInterview.js';
+import { questionOptionGroups, rememberCustomOptions } from '../optionListWiring.js';
 import {
   ANTIBODY_CONJUGATION_MODES,
   CONJUGATION_LABELS,
@@ -270,7 +271,7 @@ export function createPanelStep(kb) {
       let advicePanel;
       let interviewContainer;
       let draggedChannelId = null;
-      let lastPaintedFieldValues = {};
+      let interviewFields = new Map();
 
       // Derived state -- recomputed by paintDerived() on every paint AND
       // every sibling-triggered refresh; read by refreshSpectralView(),
@@ -947,31 +948,11 @@ export function createPanelStep(kb) {
       }
 
       // --- Interview pristine-rule sync (A2c item 1) --------------------
-      function fieldInterviewInputId(question) {
-        return `field-interview-${question.id || question.field || ''}`.replace(/[^A-Za-z0-9_-]/g, '-');
-      }
-
-      // Not `document.getElementById` -- IDs must be unique document-wide,
-      // but this page's tests mount more than one panel step instance in
-      // the same fake document, so this searches only within this step's
-      // own interviewContainer.
-      function findById(root, id) {
-        if (!root || !root.children) return null;
-        for (const child of root.children) {
-          if (child.id === id) return child;
-          const found = findById(child, id);
-          if (found) return found;
-        }
-        return null;
-      }
-
-      function captureInterviewBaseline() {
-        lastPaintedFieldValues = {};
-        const list = phaseQuestions(questionBank, assayView(store.get(), assayId), 'microscopy');
-        for (const question of list) {
-          const input = findById(interviewContainer, fieldInterviewInputId(question));
-          if (input) lastPaintedFieldValues[question.field || question.id] = input.value;
-        }
+      function holdsFocus(cell) {
+        let node = document.activeElement;
+        if (!node || !/^(input|select)$/i.test(node.localName || node.tagName || '')) return false;
+        while (node && node !== cell) node = node.parentNode;
+        return node === cell;
       }
 
       // Mirrors design.js/naming.js's own pristine rule (docs/cma-lessons.md
@@ -982,16 +963,25 @@ export function createPanelStep(kb) {
       function syncInterviewInputs() {
         const list = phaseQuestions(questionBank, assayView(store.get(), assayId), 'microscopy');
         for (const question of list) {
-          const key = question.field || question.id;
-          const input = findById(interviewContainer, fieldInterviewInputId(question));
-          if (!input) continue;
-          if (document.activeElement === input) continue;
-          if (input.value !== lastPaintedFieldValues[key]) continue;
-          const nextValue =
-            question.currentValue === undefined || question.currentValue === null ? '' : String(question.currentValue);
-          input.value = nextValue;
-          lastPaintedFieldValues[key] = nextValue;
+          const field = interviewFields.get(question.field || question.id);
+          if (!field || holdsFocus(field.cell) || !field.control.isDirty || field.control.isDirty()) continue;
+          field.control.setValue(question.currentValue);
+          field.question.currentValue = question.currentValue;
         }
+      }
+
+      // A commit repaints every box, so carry the other boxes' unconfirmed
+      // edits across it.
+      function uncommittedDrafts(committed) {
+        const drafts = new Map();
+        for (const [key, { control }] of interviewFields) {
+          if (key !== (committed.field || committed.id) && control.isDirty?.()) drafts.set(key, control.getDraft());
+        }
+        return drafts;
+      }
+
+      function restoreDrafts(drafts) {
+        for (const [key, draft] of drafts) interviewFields.get(key)?.control.setDraft(draft);
       }
 
       function paintShell() {
@@ -1023,14 +1013,18 @@ export function createPanelStep(kb) {
         // refresh.
         interviewContainer = document.createElement('div');
         acquisitionSection.appendChild(interviewContainer);
-        renderFieldInterview(interviewContainer, {
+        interviewFields = renderFieldInterview(interviewContainer, {
           questions: phaseQuestions(questionBank, assayView(store.get(), assayId), 'microscopy'),
           experience,
+          optionGroupsFor: (question) => questionOptionGroups(question, kb, store.get()),
           onCommit: (question, raw) => {
+            const value = coerceAnswer(question, raw);
+            const drafts = uncommittedDrafts(question);
+            rememberCustomOptions(store, question, value, kb);
             const { path, slotKey } = scopeWrite(store.get(), question.field, assayId);
             const existingTag = store.get().provenance?.slots?.[slotKey]?.tag ?? null;
             const tag = existingTag ? editTagFor(existingTag) : question.tag || 'user';
-            store.setPath(path, coerceAnswer(question, raw), tag, { slotKey });
+            store.setPath(path, value, tag, { slotKey });
             // The markers field is one of the two producers
             // resolveMeasurementFluorophores reads (the other is Panel
             // assembly's channels below) -- committing a new value here can
@@ -1039,10 +1033,10 @@ export function createPanelStep(kb) {
             // re-checked exactly like a structured-channel edit does.
             if (question.field === 'naming.fields.markers') prunePanelSpilloverAcks();
             paint();
+            restoreDrafts(drafts);
             notifyChanged();
           },
         });
-        captureInterviewBaseline();
 
         const explainer = document.createElement('p');
         explainer.className = 'proposals-empty supporting-description';
