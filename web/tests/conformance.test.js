@@ -189,7 +189,7 @@ function panelIssuesFor(report, assayId) {
   return assay.issues.filter((i) => i.section === 'panel');
 }
 
-test('R4-01: a channels-only measurement and a markers-only measurement with the same 1nm-apart pair are BOTH readiness blocked, each with one panel issue naming both dyes', () => {
+test('R4-01: a channels-only measurement and a markers-only measurement with the same overlapping pair are BOTH readiness blocked, each with one panel issue naming both dyes', () => {
   const channelsAssay = {
     ...emptyAssay('channels-only'),
     panel: {
@@ -306,12 +306,28 @@ test('a non-fluorescence technique emits no spillover issue and is not blocked b
   assert.notEqual(report.readiness, 'blocked');
 });
 
-test('the same markers under confocal, or with no technique chosen, still raise the emission error', () => {
+test('the same markers under confocal, or with no technique chosen, still raise the spillover error', () => {
   for (const modality of ['confocal', '']) {
     const report = overlapStudy(modality);
-    assert.ok(panelIssuesOf(report).some((i) => i.severity === 'error' && /emission peaks/.test(i.message)), modality);
+    assert.ok(panelIssuesOf(report).some((i) => i.severity === 'error' && /detection band/.test(i.message)), modality);
     assert.equal(report.readiness, 'blocked', modality);
   }
+});
+
+test('a pair separable by sequential acquisition adds no panel issue; an unseparable one blocks', () => {
+  const confocal = (markers) => {
+    const study = emptyExperiment();
+    study.assays[0].acquisition = { ...study.assays[0].acquisition, modality: 'confocal' };
+    study.assays[0].naming = { fields: { markers } };
+    return checkConformance(study, realKb(), NAMING_CONFIG, BASE_TEMPLATE);
+  };
+  const separable = confocal('PACIFIC ORANGE, AF555');
+  assert.deepEqual(panelIssuesOf(separable), []);
+  // Same readiness as the same study with a pair that does not overlap at all.
+  assert.equal(separable.readiness, confocal('AF488, AF568').readiness);
+  const clash = confocal('DRAQ5, AF647');
+  assert.deepEqual(panelIssuesOf(clash).map((i) => i.severity), ['error']);
+  assert.equal(clash.readiness, 'blocked');
 });
 
 test('blank measurement: labels and magnification are only "not answered" where they apply', () => {

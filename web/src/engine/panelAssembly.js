@@ -394,7 +394,7 @@ export function seedChannelsFromMarkers(resolvePanelResult, markersKb, kbMarker,
 // overlap disappear, and it must NOT survive a panel edit that changes which
 // two dyes are actually paired (pruneSpilloverAcks, below).
 
-const SPILLOVER_ACK_REASONS = new Set(['sequential-acquisition', 'filter-separated', 'other']);
+const SPILLOVER_ACK_REASONS = new Set(['sequential-acquisition', 'filter-separated', 'spectral-unmixing', 'other']);
 
 function isNonEmptySpilloverPairMember(value) {
   return typeof value === 'string' && value.trim().length > 0;
@@ -405,7 +405,7 @@ function isNonEmptySpilloverPairMember(value) {
  * never throws. A surviving entry has: `pair` (its two dye ids, SORTED so
  * ['A','B'] and ['B','A'] are the same acknowledgement regardless of which
  * order the flag or the user encountered them in), `reason` restricted to the
- * app's three enumerated choices, an optional string `notes`, and `at` (an
+ * app's enumerated choices, an optional string `notes`, and `at` (an
  * ISO timestamp -- the entry's own recorded time, or "now" when absent or the
  * wrong type). A malformed entry (wrong pair shape/types, unrecognized or
  * missing reason, or not an object at all) is dropped rather than repaired --

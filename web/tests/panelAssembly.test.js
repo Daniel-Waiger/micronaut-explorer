@@ -457,3 +457,9 @@ test('FILTER_BANDWIDTH_BOUNDS_NM mirrors normalizePanelFilterPair exactly (exclu
   assert.equal(at(300.5), null);
   assert.ok(Object.isFrozen(FILTER_BANDWIDTH_BOUNDS_NM));
 });
+
+test('spectral-unmixing is an accepted acknowledgement reason; the earlier three load unchanged', () => {
+  const reasons = ['sequential-acquisition', 'filter-separated', 'spectral-unmixing', 'other'];
+  const acks = normalizeSpilloverAcks(reasons.map((reason, i) => ({ pair: ['A', `B${i}`], reason, at: '2026-01-01T00:00:00.000Z' })));
+  assert.deepEqual(acks.map((a) => a.reason), reasons);
+});

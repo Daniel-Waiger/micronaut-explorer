@@ -43,7 +43,7 @@ test('(a) the spillover block reads Panel assembly channels: ALEXA488 + FITC is 
   const { stub, main } = mount();
   try {
     const body = text(main);
-    assert.match(body, /emission peaks 1 nm apart/);
+    assert.match(body, /Alexa Fluor 488 and FITC: about 50% of the light in the FITC detection band/);
     assert.doesNotMatch(body, /No spectral-proximity/);
     assert.doesNotMatch(body, /No labels entered yet/);
   } finally { stub.restore(); }

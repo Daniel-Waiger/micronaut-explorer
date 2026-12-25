@@ -148,8 +148,11 @@ export function checkConformance(experiment, kb, config, baseTemplate) {
     const acknowledged = normalizeSpilloverAcks(view.panel && view.panel.spillover && view.panel.spillover.acknowledged);
     // Spillover is a fluorescence fact: for any other technique the labels
     // and saved channels are not evaluated (and are left untouched).
+    // 'info' flags (separable by sequential acquisition) stay on the Panel
+    // step only: nothing could clear them, so they must not move a study to
+    // needs-review.
     const flags = usesFluorescencePanel(view)
-      ? flagPanelOverlaps(overlapEntries, overlapRules, { acknowledged })
+      ? flagPanelOverlaps(overlapEntries, overlapRules, { acknowledged }).filter((flag) => flag.severity !== 'info')
       : [];
     issues.push(
       ...tagged(

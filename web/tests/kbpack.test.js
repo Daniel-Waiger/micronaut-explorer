@@ -19,7 +19,7 @@ const VALID_OPTION_LISTS = { version: 1, lists: {} };
 const VALID_SPECTRA = {
   version: 1,
   fluorophores: {},
-  overlapRules: { emissionProximityNm: 25, excitationProximityNm: 20, reviewStatus: 'claude-drafted' },
+  overlapRules: { bleedShareFlag: 0.2, excitationSeparableNm: 50, reviewStatus: 'claude-drafted' },
 };
 
 function validAdvisorRule() {
@@ -176,7 +176,7 @@ test('a raw object with every sub-pack present yields zero issues', () => {
   assert.deepEqual(stages, []);
   assert.deepEqual(stageRules, []);
   assert.deepEqual(spectra, {});
-  assert.equal(overlapRules.emissionProximityNm, 25);
+  assert.equal(overlapRules.bleedShareFlag, 0.2);
   assert.equal(overlapRules.schematicEmissionFwhmNm, 50);
   assert.deepEqual(issues, []);
   assert.ok(index); // indexKb's own shape, exercised by kb.test.js
@@ -194,8 +194,8 @@ test('raw.spectra reaches the returned spectra/overlapRules -- the same wiring g
     spectra: {
       version: 1,
       overlapRules: {
-        emissionProximityNm: 25,
-        excitationProximityNm: 20,
+        bleedShareFlag: 0.2,
+        excitationSeparableNm: 50,
         schematicEmissionFwhmNm: 64,
         reviewStatus: 'claude-drafted',
       },
@@ -205,7 +205,7 @@ test('raw.spectra reaches the returned spectra/overlapRules -- the same wiring g
   });
   assert.equal(issues.length, 0);
   assert.ok(spectra.DYEA);
-  assert.equal(overlapRules.emissionProximityNm, 25);
+  assert.equal(overlapRules.bleedShareFlag, 0.2);
   assert.equal(overlapRules.schematicEmissionFwhmNm, 64);
 });
 
@@ -284,7 +284,7 @@ test('the real generated marker and spectra packs expose the representative fluo
 test('missing raw.spectra degrades to an empty shape plus an issue, never silence or a throw', () => {
   const { spectra, overlapRules, issues } = shapeAppKb({});
   assert.deepEqual(spectra, {});
-  assert.ok(overlapRules.emissionProximityNm > 0); // safe default, not a throw
+  assert.ok(overlapRules.bleedShareFlag > 0); // safe default, not a throw
   assert.ok(issues.some((i) => /spectra pack is missing/.test(i.message)));
 });
 

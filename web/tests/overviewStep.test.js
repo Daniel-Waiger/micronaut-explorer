@@ -82,14 +82,11 @@ test('the Decisions list names that measurement exactly once for the spillover f
     // domStub's querySelectorAll only understands single simple selectors
     // (no descendant combinators) -- select the list containers, then their
     // <li> children directly.
-    // Two genuinely distinct panel flags name both dyes here (an emission
-    // co-registration error and a separate excitation warning) -- the
-    // dedupe under test is about the SAME flag appearing twice, so narrow to
-    // the emission (blocking) one specifically.
+    // The dedupe under test is about the SAME spillover flag appearing twice.
     const decisionsItems = [...decisions.querySelectorAll('.issues-list')]
       .flatMap((list) => list.children)
       .map((li) => li.textContent)
-      .filter((text) => /ALEXA488/.test(text) && /FITC/.test(text) && /emission/.test(text));
+      .filter((text) => /ALEXA488/.test(text) && /FITC/.test(text) && /detection band/.test(text));
     assert.equal(decisionsItems.length, 1, `expected exactly one spillover decision row; saw: ${JSON.stringify(decisionsItems)}`);
     assert.match(decisionsItems[0], /Measurement 2/);
   } finally {

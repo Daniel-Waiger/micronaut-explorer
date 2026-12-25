@@ -1,6 +1,6 @@
 // Tests for engine/spectra.js: the spectral-KB loader (mirrors advisor.js/
 // controls.js's discipline), the five-state marker-token resolver, the
-// whole-field resolver, and the pairwise qualitative overlap evaluator.
+// whole-field resolver, and the pairwise spillover estimate.
 // Built and tested against SYNTHETIC fixtures only (PAN-2) -- committed-
 // content guards for the REAL web/kb/spectra.json live in kbpack.test.js
 // (PAN-3), mirroring advisor.test.js/controls.test.js's split.
@@ -18,6 +18,7 @@ import {
   loadSpectraKb,
   MAX_PLAUSIBLE_PEAK_NM,
   MIN_PLAUSIBLE_PEAK_NM,
+  panelDetectionBand,
   resolveMarkerToken,
   resolveMeasurementFluorophores,
   resolvePanel,
@@ -62,7 +63,7 @@ function markerKbFixture() {
 function spectraFixture() {
   return loadSpectraKb({
     version: 1,
-    overlapRules: { emissionProximityNm: 25, excitationProximityNm: 20, reviewStatus: 'claude-drafted' },
+    overlapRules: { bleedShareFlag: 0.2, excitationSeparableNm: 50, reviewStatus: 'claude-drafted' },
     fluorophores: {
       DYEA: { excitationPeakNm: 490, emissionPeakNm: 525, reviewStatus: 'claude-drafted' },
       DYEB: { excitationPeakNm: 493, emissionPeakNm: 518, reviewStatus: 'claude-drafted' },
@@ -92,12 +93,12 @@ function fixtures() {
 test('a well-formed pack loads with zero issues', () => {
   const { fluorophores, overlapRules, issues } = loadSpectraKb({
     version: 1,
-    overlapRules: { emissionProximityNm: 25, excitationProximityNm: 20, reviewStatus: 'claude-drafted' },
+    overlapRules: { bleedShareFlag: 0.2, excitationSeparableNm: 50, reviewStatus: 'claude-drafted' },
     fluorophores: { DYEA: { excitationPeakNm: 490, emissionPeakNm: 525, reviewStatus: 'claude-drafted' } },
   });
   assert.equal(issues.length, 0);
-  assert.equal(overlapRules.emissionProximityNm, 25);
-  assert.equal(overlapRules.excitationProximityNm, 20);
+  assert.equal(overlapRules.bleedShareFlag, 0.2);
+  assert.equal(overlapRules.excitationSeparableNm, 50);
   assert.equal(overlapRules.schematicEmissionFwhmNm, 50);
   assert.deepEqual(fluorophores.DYEA, { isFamily: false, reviewStatus: 'claude-drafted', excitationPeakNm: 490, emissionPeakNm: 525 });
 });
@@ -106,7 +107,7 @@ test('an absent or malformed pack (undefined/null/array/string) reports an issue
   for (const raw of [undefined, null, [], 'nope']) {
     const { fluorophores, overlapRules, issues } = loadSpectraKb(raw);
     assert.deepEqual(fluorophores, {});
-    assert.ok(overlapRules.emissionProximityNm > 0);
+    assert.ok(overlapRules.bleedShareFlag > 0);
     assert.ok(issues.length > 0, String(raw));
   }
 });
@@ -192,7 +193,7 @@ test('a valid emissionFwhmNm is kept on both a direct entry and a family variant
 test('a missing emissionFwhmNm is simply absent, never a fabricated default, and reports no issue', () => {
   const { fluorophores, issues } = loadSpectraKb({
     version: 1,
-    overlapRules: { emissionProximityNm: 25, excitationProximityNm: 20, reviewStatus: 'claude-drafted' },
+    overlapRules: { bleedShareFlag: 0.2, excitationSeparableNm: 50, reviewStatus: 'claude-drafted' },
     fluorophores: { DYEA: { excitationPeakNm: 490, emissionPeakNm: 525 } },
   });
   assert.equal('emissionFwhmNm' in fluorophores.DYEA, false);
@@ -246,19 +247,42 @@ test('a family variant missing numeric peaks is dropped and reported, sibling va
 
 test('missing/non-numeric overlapRules thresholds default and are reported, never throw', () => {
   const { overlapRules, issues } = loadSpectraKb({ version: 1, fluorophores: {}, overlapRules: {} });
-  assert.equal(overlapRules.emissionProximityNm, 25);
-  assert.equal(overlapRules.excitationProximityNm, 20);
+  assert.equal(overlapRules.bleedShareFlag, 0.2);
+  assert.equal(overlapRules.excitationSeparableNm, 50);
   assert.equal(overlapRules.schematicEmissionFwhmNm, 50);
   assert.equal(overlapRules.reviewStatus, 'claude-drafted');
-  assert.ok(issues.some((i) => /emissionProximityNm is missing/.test(i.message)));
-  assert.ok(issues.some((i) => /excitationProximityNm is missing/.test(i.message)));
+  assert.ok(issues.some((i) => /bleedShareFlag must be/.test(i.message)));
+  assert.ok(issues.some((i) => /excitationSeparableNm must be/.test(i.message)));
+});
+
+test('loader: the two spillover thresholds are validated, and retired peak-proximity keys are ignored', () => {
+  const load = (rules) => loadSpectraKb({ version: 1, fluorophores: {}, overlapRules: rules });
+  const good = { bleedShareFlag: 0.3, excitationSeparableNm: 80 };
+  const onlyMissingShare = load({ excitationSeparableNm: 80 });
+  assert.equal(onlyMissingShare.overlapRules.bleedShareFlag, 0.2);
+  assert.equal(onlyMissingShare.issues.length, 1);
+  for (const bad of [1.5, 1, 0, -0.1, NaN, '0.2']) {
+    const out = load({ ...good, bleedShareFlag: bad });
+    assert.equal(out.overlapRules.bleedShareFlag, 0.2, String(bad));
+    assert.equal(out.issues.length, 1, String(bad));
+  }
+  for (const bad of [0, 0.5, 301, Infinity, '50']) {
+    const out = load({ ...good, excitationSeparableNm: bad });
+    assert.equal(out.overlapRules.excitationSeparableNm, 50, String(bad));
+    assert.equal(out.issues.length, 1, String(bad));
+  }
+  const oldKeys = load({ ...good, emissionProximityNm: 25, excitationProximityNm: 20 });
+  assert.deepEqual(oldKeys.issues, []);
+  assert.equal('emissionProximityNm' in oldKeys.overlapRules, false);
+  assert.equal(oldKeys.overlapRules.bleedShareFlag, 0.3);
+  assert.equal(oldKeys.overlapRules.excitationSeparableNm, 80);
 });
 
 test('schematic curve width is data-driven, backwards-compatible, and rejects implausible provided values', () => {
   const supplied = loadSpectraKb({
     version: 1,
     fluorophores: {},
-    overlapRules: { emissionProximityNm: 25, excitationProximityNm: 20, schematicEmissionFwhmNm: 72 },
+    overlapRules: { bleedShareFlag: 0.2, excitationSeparableNm: 50, schematicEmissionFwhmNm: 72 },
   });
   assert.equal(supplied.overlapRules.schematicEmissionFwhmNm, 72);
   assert.deepEqual(supplied.issues, []);
@@ -266,7 +290,7 @@ test('schematic curve width is data-driven, backwards-compatible, and rejects im
   const absent = loadSpectraKb({
     version: 1,
     fluorophores: {},
-    overlapRules: { emissionProximityNm: 25, excitationProximityNm: 20 },
+    overlapRules: { bleedShareFlag: 0.2, excitationSeparableNm: 50 },
   });
   assert.equal(absent.overlapRules.schematicEmissionFwhmNm, 50);
   assert.deepEqual(absent.issues, []);
@@ -275,7 +299,7 @@ test('schematic curve width is data-driven, backwards-compatible, and rejects im
     const malformed = loadSpectraKb({
       version: 1,
       fluorophores: {},
-      overlapRules: { emissionProximityNm: 25, excitationProximityNm: 20, schematicEmissionFwhmNm: bad },
+      overlapRules: { bleedShareFlag: 0.2, excitationSeparableNm: 50, schematicEmissionFwhmNm: bad },
     });
     assert.equal(malformed.overlapRules.schematicEmissionFwhmNm, 50, String(bad));
     assert.ok(malformed.issues.some((i) => /schematicEmissionFwhmNm/.test(i.message)), String(bad));
@@ -458,32 +482,57 @@ test('a sentinel word embedded in longer prose is NOT treated as a no-markers de
   assert.equal(panelState, 'has-entries');
 });
 
-// --- flagPanelOverlaps: the pairwise qualitative check ----------------------
+// --- flagPanelOverlaps: the pairwise spillover estimate ----------------------
 
 function known(token, canonical, excitationPeakNm, emissionPeakNm) {
   return { token, canonical, state: 'known', excitationPeakNm, emissionPeakNm, reviewStatus: 'claude-drafted' };
 }
 
-test('two entries 10 nm apart in emission (under the 25 nm default) flag severity error', () => {
-  const entries = [known('A', 'A', 400, 500), known('B', 'B', 460, 510)];
-  const flags = flagPanelOverlaps(entries, { emissionProximityNm: 25, excitationProximityNm: 20 });
+const PAIR_RULES = { bleedShareFlag: 0.2, excitationSeparableNm: 50 };
+
+test('two co-emitting entries with close excitation flag severity error with share, direction and both gaps', () => {
+  const flags = flagPanelOverlaps([known('A', 'A', 400, 500), known('B', 'B', 415, 510)], PAIR_RULES);
   assert.equal(flags.length, 1);
   assert.equal(flags[0].severity, 'error');
-  assert.match(flags[0].message, /emission peaks 10 nm apart/);
+  assert.ok(flags[0].share >= 0.2 && flags[0].share < 1);
+  assert.deepEqual(flags[0].direction, { donor: 'A', acceptor: 'B' });
+  assert.match(
+    flags[0].message,
+    /^A and B: about \d+% of the light in the B detection band \(495-525 nm\) would come from A at equal brightness, and their excitation peaks are only 15 nm apart, so acquiring one channel at a time is unlikely to separate them\. Estimated from schematic curves, not measured spectra\. Change a dye, move or narrow a detection filter, or plan for spectral unmixing\.$/
+  );
 });
 
-test('two entries 15 nm apart in excitation only (emission far apart) flag severity warning, not error', () => {
-  const entries = [known('A', 'A', 400, 500), known('B', 'B', 415, 600)];
-  const flags = flagPanelOverlaps(entries, { emissionProximityNm: 25, excitationProximityNm: 20 });
+test('excitation peaks at least excitationSeparableNm apart turn the same emission overlap into info', () => {
+  const flags = flagPanelOverlaps([known('A', 'A', 400, 500), known('B', 'B', 450, 510)], PAIR_RULES);
   assert.equal(flags.length, 1);
-  assert.equal(flags[0].severity, 'warning');
-  assert.match(flags[0].message, /excitation peaks 15 nm apart/);
+  assert.equal(flags[0].severity, 'info');
+  assert.match(
+    flags[0].message,
+    /^A and B: about \d+% of the light in the B detection band \(495-525 nm\) would come from A at equal brightness\. Their excitation peaks are 50 nm apart, so acquiring the two channels one at a time \(sequential excitation\) should separate them\. Estimated from schematic curves, not measured spectra\.$/
+  );
 });
 
-test('entries outside both thresholds produce zero flags', () => {
-  const entries = [known('A', 'A', 400, 500), known('B', 'B', 500, 600)];
-  const flags = flagPanelOverlaps(entries, { emissionProximityNm: 25, excitationProximityNm: 20 });
-  assert.deepEqual(flags, []);
+test('close excitation alone (emission far apart) is no longer flagged', () => {
+  assert.deepEqual(flagPanelOverlaps([known('A', 'A', 400, 500), known('B', 'B', 415, 600)], PAIR_RULES), []);
+});
+
+test('panelDetectionBand: entered filter, else the default band around the emission peak', () => {
+  const entry = known('A', 'A', 400, 500);
+  assert.deepEqual(panelDetectionBand(entry, PAIR_RULES), { startNm: 485, endNm: 515, source: 'default' });
+  assert.deepEqual(panelDetectionBand(entry, { filterBandDefaultNm: 40 }), { startNm: 480, endNm: 520, source: 'default' });
+  assert.deepEqual(panelDetectionBand({ ...entry, filterCenterNm: 530, filterBandwidthNm: 20 }, PAIR_RULES), { startNm: 520, endNm: 540, source: 'entered' });
+  assert.equal(panelDetectionBand({ ...entry, filterCenterNm: 530, filterBandwidthNm: null }, PAIR_RULES).source, 'default');
+  assert.doesNotThrow(() => panelDetectionBand(undefined, undefined));
+});
+
+test('the same dye in two channels is one error; a filter that collects neither dye scores nothing', () => {
+  const twice = flagPanelOverlaps([known('A', 'A', 400, 500), known('A', 'A', 400, 500)], PAIR_RULES);
+  assert.deepEqual(twice.map((f) => [f.severity, f.pairKey, f.share]), [['error', 'A|A', 0.5]]);
+  const farOff = { filterCenterNm: 900, filterBandwidthNm: 1 };
+  const dark = [{ ...known('A', 'A', 300, 320), emissionFwhmNm: 5, ...farOff }, { ...known('B', 'B', 300, 325), emissionFwhmNm: 5, ...farOff }];
+  assert.deepEqual(flagPanelOverlaps(dark, PAIR_RULES), []);
+  const noPeaks = [{ token: 'X', canonical: 'X', state: 'known' }, known('B', 'B', 415, 510)];
+  assert.deepEqual(flagPanelOverlaps(noPeaks, PAIR_RULES), []);
 });
 
 test('non-known entries (unrecognized/ambiguous/etc.) never participate in the pairwise scan', () => {
@@ -492,28 +541,25 @@ test('non-known entries (unrecognized/ambiguous/etc.) never participate in the p
     { token: 'B', canonical: null, state: 'unrecognized' },
     { token: 'C', canonical: 'C', state: 'spectrum-unavailable' },
   ];
-  const flags = flagPanelOverlaps(entries, { emissionProximityNm: 25, excitationProximityNm: 20 });
+  const flags = flagPanelOverlaps(entries, { bleedShareFlag: 0.2, excitationSeparableNm: 50 });
   assert.deepEqual(flags, []);
 });
 
-test('three-way overlap orders flags severity-first, then by ascending gap, deterministically across repeated calls', () => {
-  const entries = [known('A', 'A', 400, 500), known('B', 'B', 405, 505), known('C', 'C', 460, 515)];
-  const first = flagPanelOverlaps(entries, { emissionProximityNm: 25, excitationProximityNm: 20 });
-  const second = flagPanelOverlaps(entries.slice().reverse(), { emissionProximityNm: 25, excitationProximityNm: 20 });
-  // A-B: em gap 5 (error), ex gap 5 (warning); A-C/B-C: em gap 15/10 (error), ex gap 60/55 (not flagged).
-  assert.equal(first.length, 4);
-  assert.deepEqual(first, second); // input order must not affect the result
-  // Severity first (every error ahead of every warning), then ascending gap
-  // within a severity: A-B em(5, error), B-C em(10, error), A-C em(15, error),
-  // A-B ex(5, warning) -- the ONE warning sorts last despite its small gap.
+test('flags order errors, then acknowledged warnings, then info, by descending share, whatever the input order', () => {
+  const entries = [known('A', 'A', 400, 500), known('B', 'B', 405, 505), known('C', 'C', 460, 515), known('D', 'D', 410, 512)];
+  const options = { acknowledged: [{ pair: ['A', 'B'], reason: 'other' }] };
+  const first = flagPanelOverlaps(entries, PAIR_RULES, options);
+  const second = flagPanelOverlaps(entries.slice().reverse(), PAIR_RULES, options);
+  assert.deepEqual(first, second);
   assert.deepEqual(
     first.map((f) => f.severity),
-    ['error', 'error', 'error', 'warning']
+    ['error', 'error', 'warning', 'info', 'info', 'info']
   );
-  assert.match(first[0].message, /A and B/);
-  assert.match(first[1].message, /B and C/);
-  assert.match(first[2].message, /A and C/);
-  assert.match(first[3].message, /A and B/);
+  for (const severity of ['error', 'info']) {
+    const shares = first.filter((f) => f.severity === severity).map((f) => f.share);
+    assert.deepEqual(shares, [...shares].sort((x, y) => y - x), severity);
+  }
+  assert.deepEqual(first.map((f) => f.pairKey), ['B|D', 'A|D', 'A|B', 'C|D', 'B|C', 'A|C']);
 });
 
 test('flagPanelOverlaps never throws on an empty or malformed overlapRules', () => {
@@ -523,21 +569,20 @@ test('flagPanelOverlaps never throws on an empty or malformed overlapRules', () 
 
 test('flagPanelOverlaps keeps pairKey on every returned flag (A2/A3 wiring: the ack-matching key)', () => {
   const entries = [known('A', 'A', 400, 500), known('B', 'B', 460, 510)];
-  const flags = flagPanelOverlaps(entries, { emissionProximityNm: 25, excitationProximityNm: 20 });
+  const flags = flagPanelOverlaps(entries, { bleedShareFlag: 0.2, excitationSeparableNm: 50 });
   assert.equal(flags.length, 1);
   assert.equal(flags[0].pairKey, 'A|B');
 });
 
-test('flagPanelOverlaps: an acknowledged pair (order-independent) downgrades ONLY its emission error to a warning, appends the reason label, and marks acknowledged: true', () => {
-  const entries = [known('A', 'A', 400, 500), known('B', 'B', 460, 510)];
-  const rules = { emissionProximityNm: 25, excitationProximityNm: 20 };
+test('flagPanelOverlaps: an acknowledged pair (order-independent) downgrades its error to a warning, appends the reason label, and marks acknowledged: true', () => {
+  const entries = [known('A', 'A', 400, 500), known('B', 'B', 415, 510)];
   const acknowledged = [{ pair: ['B', 'A'], reason: 'filter-separated', at: '2026-01-01T00:00:00.000Z' }];
 
-  const bare = flagPanelOverlaps(entries, rules);
+  const bare = flagPanelOverlaps(entries, PAIR_RULES);
   assert.equal(bare[0].severity, 'error');
   assert.equal(bare[0].acknowledged, undefined);
 
-  const acked = flagPanelOverlaps(entries, rules, { acknowledged });
+  const acked = flagPanelOverlaps(entries, PAIR_RULES, { acknowledged });
   assert.equal(acked.length, 1);
   assert.equal(acked[0].severity, 'warning');
   assert.equal(acked[0].acknowledged, true);
@@ -545,24 +590,24 @@ test('flagPanelOverlaps: an acknowledged pair (order-independent) downgrades ONL
   assert.equal(acked[0].pairKey, 'A|B');
 });
 
-test('flagPanelOverlaps: an acknowledgement for a DIFFERENT pair leaves an unacked error error, and never touches excitation-only warnings', () => {
-  const entries = [known('A', 'A', 400, 500), known('B', 'B', 460, 510), known('C', 'C', 415, 700)];
-  const rules = { emissionProximityNm: 25, excitationProximityNm: 20 };
-  const flags = flagPanelOverlaps(entries, rules, { acknowledged: [{ pair: ['X', 'Y'], reason: 'other' }] });
-  assert.equal(flags.find((f) => f.pairKey === 'A|B').severity, 'error');
+test('flagPanelOverlaps: an acknowledgement for a DIFFERENT pair leaves an error alone, and never touches info', () => {
+  const rules = PAIR_RULES;
+  const flags = flagPanelOverlaps([known('A', 'A', 400, 500), known('B', 'B', 415, 510)], rules, {
+    acknowledged: [{ pair: ['X', 'Y'], reason: 'other' }],
+  });
+  assert.equal(flags[0].severity, 'error');
 
-  const excitationOnly = [known('A', 'A', 400, 500), known('B', 'B', 415, 600)];
-  const excitationFlags = flagPanelOverlaps(excitationOnly, rules, {
+  const infoOnly = flagPanelOverlaps([known('A', 'A', 400, 500), known('B', 'B', 460, 510)], rules, {
     acknowledged: [{ pair: ['A', 'B'], reason: 'other' }],
   });
-  assert.equal(excitationFlags.length, 1);
-  assert.equal(excitationFlags[0].severity, 'warning');
-  assert.equal(excitationFlags[0].acknowledged, undefined, 'excitation warnings are not the acknowledgement target');
+  assert.equal(infoOnly.length, 1);
+  assert.equal(infoOnly[0].severity, 'info');
+  assert.equal(infoOnly[0].acknowledged, undefined);
 });
 
 test('flagPanelOverlaps never throws on a malformed `acknowledged` option', () => {
-  const entries = [known('A', 'A', 400, 500), known('B', 'B', 460, 510)];
-  const rules = { emissionProximityNm: 25, excitationProximityNm: 20 };
+  const entries = [known('A', 'A', 400, 500), known('B', 'B', 415, 510)];
+  const rules = { bleedShareFlag: 0.2, excitationSeparableNm: 50 };
   assert.doesNotThrow(() => flagPanelOverlaps(entries, rules, undefined));
   assert.doesNotThrow(() => flagPanelOverlaps(entries, rules, null));
   assert.doesNotThrow(() => flagPanelOverlaps(entries, rules, {}));
@@ -868,35 +913,65 @@ test('the real resolver covers every new category plus unchanged ambiguity/gap/n
   }
 });
 
-test('ledger-backed pairs respect the real overlap thresholds for error, warning, and separation', () => {
-  const { kb: markersKb } = loadKb(realMarkersRaw);
-  const markerIndex = indexKb(markersKb);
-  const { fluorophores, overlapRules } = loadSpectraKb(realSpectraRaw);
-  const resolve = (token) => resolveMarkerToken(token, markerIndex, markersKb, fluorophores);
+// Real pack, producer to consumer: resolver -> flagPanelOverlaps.
+function realFlags(panelText, channelFilters, options) {
+  const kb = realKb();
+  const [first, second] = panelText.split('+');
+  const channels = channelFilters
+    ? [first, second].map((fluorophore, i) => ({
+        id: `c${i + 1}`,
+        fluorophore,
+        conjugation: 'direct-probe',
+        ...(channelFilters[i] ? { filterCenterNm: channelFilters[i][0], filterBandwidthNm: channelFilters[i][1] } : {}),
+      }))
+    : [];
+  const view = { panel: { channels }, naming: { fields: { markers: `${first}, ${second}` } } };
+  const { entries } = resolveMeasurementFluorophores(view, { index: kb.index, markersKb: kb.markersKb, spectra: kb.spectra });
+  assert.equal(entries.filter((e) => e.state === 'known').length, 2, panelText);
+  return flagPanelOverlaps(entries, kb.overlapRules, options);
+}
 
-  const emissionPair = [resolve('mScarlet-I'), resolve('mScarlet3')];
-  const emissionGap = Math.abs(emissionPair[0].emissionPeakNm - emissionPair[1].emissionPeakNm);
-  assert.ok(emissionGap <= overlapRules.emissionProximityNm);
-  const emissionFlags = flagPanelOverlaps(emissionPair, overlapRules);
-  assert.ok(emissionFlags.some((flag) => flag.severity === 'error' && /emission peaks/.test(flag.message)));
+test('real pack, default bands: which pairs block, which are only a note, which are clear', () => {
+  const verdict = (pair) => realFlags(pair).map((f) => f.severity);
+  for (const pair of ['ALEXA488+FITC', 'GFP+YFP', 'DRAQ5+AF647', 'AF568+AF594']) {
+    assert.deepEqual(verdict(pair), ['error'], pair);
+  }
+  assert.ok(realFlags('ALEXA488+FITC')[0].share >= 0.45);
+  for (const pair of ['PACIFIC ORANGE+AF555', 'DAPI+GFP']) {
+    assert.deepEqual(verdict(pair), ['info'], pair);
+  }
+  assert.deepEqual(realFlags('DAPI+GFP')[0].direction, { donor: 'DAPI', acceptor: 'GFP' });
+  for (const pair of ['AF488+AF568', 'GFP+MCHERRY', 'CY3+CY5', 'AF555+AF568']) {
+    assert.deepEqual(verdict(pair), [], pair);
+  }
+});
 
-  const excitationPair = [resolve('Pacific Orange'), resolve('DyLight 405')];
-  const excitationGap = Math.abs(
-    excitationPair[0].excitationPeakNm - excitationPair[1].excitationPeakNm
-  );
-  const distantEmissionGap = Math.abs(
-    excitationPair[0].emissionPeakNm - excitationPair[1].emissionPeakNm
-  );
-  assert.ok(excitationGap <= overlapRules.excitationProximityNm);
-  assert.ok(distantEmissionGap > overlapRules.emissionProximityNm);
-  const excitationFlags = flagPanelOverlaps(excitationPair, overlapRules);
-  assert.deepEqual(excitationFlags.map((flag) => flag.severity), ['warning']);
+test('entered detection filters change the verdict', () => {
+  assert.deepEqual(realFlags('GFP+YFP', [null, null]).map((f) => f.severity), ['error']);
+  assert.deepEqual(realFlags('GFP+YFP', [[495, 20], [545, 20]]), []);
+  // 500/20 on GFP still collects about 21% YFP, just over the 20% threshold.
+  const near = realFlags('GFP+YFP', [[500, 20], [545, 20]]);
+  assert.deepEqual(near.map((f) => [f.severity, Math.round(f.share * 100), f.direction.donor]), [['error', 21, 'YFP']]);
+  // Clear on default bands, flagged once both channels collect the same 570-630 nm.
+  const shared = realFlags('AF555+AF568', [[600, 60], [600, 60]]);
+  assert.deepEqual(shared.map((f) => f.severity), ['error']);
+  assert.ok(shared[0].share >= 0.2);
+  assert.match(shared[0].message, /detection band \(570-630 nm\)/);
+});
 
-  const separatedFlags = flagPanelOverlaps(
-    [resolve('Alexa Fluor 790'), resolve('CF 350')],
-    overlapRules
+test('acknowledgement wording: spectral unmixing, and the caveat on sequential acquisition', () => {
+  const ackFor = (reason) => {
+    const [flag] = realFlags('GFP+YFP');
+    return realFlags('GFP+YFP', null, { acknowledged: [{ pair: flag.pairKey.split('|'), reason }] })[0];
+  };
+  const unmixing = ackFor('spectral-unmixing');
+  assert.equal(unmixing.severity, 'warning');
+  assert.equal(unmixing.acknowledged, true);
+  assert.match(unmixing.message, /acknowledged: spectral unmixing$/);
+  assert.match(
+    ackFor('sequential-acquisition').message,
+    /acknowledged: sequential acquisition \(this estimate says sequential acquisition alone is unlikely to separate them\)$/
   );
-  assert.deepEqual(separatedFlags, []);
 });
 
 // --- resolveMeasurementFluorophores: one resolver for both sources (R4-01) --
