@@ -156,8 +156,10 @@ export function planFilenames(experiment, config) {
           groupUppercase && !(config.uppercaseFields || []).includes(axisField)
             ? { ...config, uppercaseFields: [...config.uppercaseFields, axisField] }
             : config;
-        const issue = sanitizationLossIssue(axisField, axisValue, axisConfig);
-        if (issue) axisIssues.push(issue);
+        // Without an id scheme, buildGroupLabel drops a level's spaces.
+        axisIssues.push(
+          ...sanitizationLossIssue(axisField, axisValue, axisConfig, { joinSpaces: !design.idScheme })
+        );
       }
     }
 

@@ -59,12 +59,47 @@ export function sanitizeToken(value, config) {
   return cleaned || 'UNSPECIFIED';
 }
 
+// Template fields with their own normalisation (magnification: '2.5x' ->
+// 'X2P5'; date), so no decimal-point warning for them.
+const DECIMAL_EXEMPT_FIELDS = new Set(['magnification', 'date']);
+
 /**
- * Build a {field, message, severity} issue describing information LOST when
- * `original` was sanitized down for use in a filename, or null if nothing
- * REAL was lost.
+ * The warning for a '.' or ',' between two digits that does not survive into
+ * the filename segment `token` ('0.5 uM' -> '05UM', which reads as 5), or
+ * null. A decimal comma and a thousands separator cannot be told apart, so
+ * every digit-separator-digit is treated the same.
+ */
+function decimalPointIssue(field, shown, token, config) {
+  const stripped = new RegExp(config.safeCharPattern);
+  // A comma followed by exactly three digits is a thousands separator
+  // ("20,000 cells" -> 20000CELLS still reads as twenty thousand), so it is
+  // not a lost decimal. Every other point or comma between two digits is.
+  const separators = preClean(shown).match(/(?<=\d)(?:\.|,(?!\d{3}(?!\d)))(?=\d)/g) || [];
+  if (!separators.some((separator) => stripped.test(separator))) return null;
+  const label = field.charAt(0).toUpperCase() + field.slice(1);
+  return {
+    field,
+    severity: 'warning',
+    message:
+      `${label} '${shown}' loses its decimal point in the filename segment '${token}' ` +
+      `(for example 0.5 would read as 05). Write it without a point, for example 0p5 or 500nM.`,
+  };
+}
+
+/**
+ * Build the list of {field, message, severity} issues describing information
+ * LOST when `original` was sanitized down for use in a filename; empty if
+ * nothing REAL was lost.
  *
- * Only a letter or digit from ANY script (Unicode categories L/N) counts as
+ * A dropped decimal point is one such loss (decimalPointIssue above) and can
+ * accompany a lost-character warning. `templateField` is true for the
+ * template's own fields, where DECIMAL_EXEMPT_FIELDS applies; a design
+ * factor that happens to share one of those names is still checked.
+ * `joinSpaces` is true where the filename segment drops the value's spaces
+ * instead of writing '_' (a design level without an id scheme, see
+ * conditions.js), so the decimal warning quotes the segment really written.
+ *
+ * Otherwise only a letter or digit from ANY script (Unicode categories L/N) counts as
  * real loss. Plain ASCII punctuation and separators -- '(', ')', ',', '/',
  * '#', '.', a space (already folded to '_' by preClean) -- are exactly what
  * config.safeCharPattern is FOR stripping, including the app's own supported
@@ -87,22 +122,24 @@ export function sanitizeToken(value, config) {
  *    any) -- the same string that actually appears in the rendered name --
  *    never the pre-uppercase intermediate.
  *
- * A value that is empty (or all whitespace) to begin with returns null: there
+ * A value that is empty (or all whitespace) to begin with returns []: there
  * is nothing to have LOST there, and an unanswered required field is already
  * a separate, existing concern (engine/conformance.js's
  * defaultPlaceholderIssues).
  */
-function sanitizationLossIssue(field, value, config) {
+function sanitizationLossIssue(field, value, config, { templateField = false, joinSpaces = false } = {}) {
   const shown = String(value).trim();
-  if (!shown) return null;
+  if (!shown) return [];
   const source = preClean(value);
   const pattern = new RegExp(config.safeCharPattern, 'g');
   const droppedRuns = source.match(pattern) || [];
-  if (droppedRuns.length === 0) return null; // every character survived
-  let cleaned = source.replace(pattern, '');
-  if (config.uppercaseFields && config.uppercaseFields.includes(field)) {
-    cleaned = cleaned.toUpperCase();
-  }
+  if (droppedRuns.length === 0) return []; // every character survived
+  const uppercase = config.uppercaseFields && config.uppercaseFields.includes(field);
+  const toSegment = (text) => {
+    const kept = text.replace(pattern, '');
+    return uppercase ? kept.toUpperCase() : kept;
+  };
+  const cleaned = toSegment(source);
   const droppedChars = [...new Set(droppedRuns.join(''))].filter((ch) => /[\p{L}\p{N}]/u.test(ch));
   const label = field.charAt(0).toUpperCase() + field.slice(1);
   // TOTAL loss is always reported, whatever was dropped: an emoji-only or
@@ -111,23 +148,32 @@ function sanitizationLossIssue(field, value, config) {
   // the PARTIAL-loss warning, where stripped punctuation/separators (the
   // marker comma, slashes, parentheses) are expected and must stay silent.
   if (!cleaned) {
-    return {
+    return [{
       field,
       severity: 'error',
       message:
         `${label} '${shown}' has no characters that can be used in a filename -- ` +
         `add a Latin label (letters, digits, - or _).`,
-    };
+    }];
   }
-  if (droppedChars.length === 0) return null; // only punctuation/separators were stripped
-  return {
-    field,
-    severity: 'warning',
-    message:
-      `${label} '${shown}' lost the character${droppedChars.length > 1 ? 's' : ''} ` +
-      `${droppedChars.join(', ')} when turned into the filename segment '${cleaned}' -- ` +
-      `consider using a Latin label instead.`,
-  };
+  const issues = [];
+  // Only punctuation/separators stripped: no lost-character warning.
+  if (droppedChars.length > 0) {
+    issues.push({
+      field,
+      severity: 'warning',
+      message:
+        `${label} '${shown}' lost the character${droppedChars.length > 1 ? 's' : ''} ` +
+        `${droppedChars.join(', ')} when turned into the filename segment '${cleaned}' -- ` +
+        `consider using a Latin label instead.`,
+    });
+  }
+  if (!(templateField && DECIMAL_EXEMPT_FIELDS.has(field))) {
+    const token = joinSpaces ? toSegment(shown.replace(/\s+/g, '')) : cleaned;
+    const decimal = decimalPointIssue(field, shown, token, config);
+    if (decimal) issues.push(decimal);
+  }
+  return issues;
 }
 
 // Shared by finalizeFields and sanitizationLossIssues below, so the two can
@@ -180,8 +226,7 @@ export function sanitizationLossIssues(extracted, config) {
   const merged = mergeWithDefaults(extracted, config);
   const issues = [];
   for (const [key, value] of Object.entries(merged)) {
-    const issue = sanitizationLossIssue(key, String(value), config);
-    if (issue) issues.push(issue);
+    issues.push(...sanitizationLossIssue(key, String(value), config, { templateField: true }));
   }
   return issues;
 }

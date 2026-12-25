@@ -442,3 +442,54 @@ test('an omitted token at the end of a template with no extension leaves no trai
   assert.equal(renderName({ date: 'D', markers: '', magnification: '' }, config), 'D');
   assert.equal(renderName({ date: 'D', markers: '', magnification: 'X5' }, config), 'D_X5');
 });
+
+// --- O5: a decimal point dropped from a label is a reported loss ---
+
+const decimalMessages = (issues) => issues.filter((issue) => issue.message.includes('loses its decimal point'));
+
+test('a group label with a decimal point warns, naming the segment that reads wrong', () => {
+  const config = groupConfig();
+  assert.deepEqual(sanitizationLossIssues({ group: '0.5 uM' }, config), [{
+    field: 'group',
+    severity: 'warning',
+    message:
+      "Group '0.5 uM' loses its decimal point in the filename segment '05_UM' " +
+      '(for example 0.5 would read as 05). Write it without a point, for example 0p5 or 500nM.',
+  }]);
+  for (const value of ['Drug 1.5 uM', '1,5 mM', '20.000 cells']) {
+    const issues = sanitizationLossIssues({ group: value }, config);
+    assert.equal(issues.length, 1, value);
+    assert.equal(decimalMessages(issues).length, 1, value);
+    assert.equal(issues[0].severity, 'warning');
+  }
+});
+
+test('labels without a digit-separator-digit, and the magnification and date fields, get no decimal warning', () => {
+  const config = groupConfig();
+  for (const value of ['500 nM', 'KO-3', 'v1', '0p5 uM', 'v. 2', 'GFP,DAPI']) {
+    assert.deepEqual(sanitizationLossIssues({ group: value }, config), [], value);
+  }
+  assert.deepEqual(sanitizationLossIssues({ magnification: '2.5x' }, config), []);
+  assert.deepEqual(sanitizationLossIssues({ date: '2026-01-02' }, config), []);
+  assert.deepEqual(sanitizationLossIssues({ date: '2026.01.02' }, config), []);
+  // No warning where the profile keeps the point in the filename.
+  assert.deepEqual(sanitizationLossIssues({ group: '0.5' }, { ...config, safeCharPattern: '[^A-Za-z0-9_.-]+' }), []);
+});
+
+test('a decimal point and a lost non-Latin letter are both reported', () => {
+  const issues = sanitizationLossIssues({ group: '0.5 µM' }, groupConfig());
+  assert.equal(issues.length, 2, JSON.stringify(issues));
+  assert.match(issues[0].message, /lost the character µ/);
+  assert.equal(decimalMessages(issues).length, 1);
+});
+
+test('a thousands separator is not reported as a lost decimal point', () => {
+  // "20,000 cells" becomes 20000CELLS, which still reads as twenty thousand.
+  // "1,5 mM" (a decimal comma) and "20.000" (ambiguous) still warn.
+  const decimalIssues = (group) => decimalMessages(sanitizationLossIssues({ group }, groupConfig()));
+  assert.deepEqual(decimalIssues('20,000 cells'), []);
+  assert.deepEqual(decimalIssues('1,250,000'), []);
+  assert.equal(decimalIssues('1,5 mM').length, 1);
+  assert.equal(decimalIssues('20.000').length, 1);
+  assert.equal(decimalIssues('1,2500').length, 1);
+});

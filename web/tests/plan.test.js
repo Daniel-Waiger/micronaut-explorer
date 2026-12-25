@@ -495,3 +495,35 @@ test('studyNameIssues uses each measurement\'s own naming config', () => {
   const [issue] = studyNameIssues(experiment, NAMING_CONFIG, REAL_BASE_TEMPLATE);
   assert.ok(issue.message.includes("'2026-01-01_AFM_UNKNOWN'"), issue.message);
 });
+
+// --- O5: decimal point dropped from a factor level ---
+
+function decimalPlanExperiment(levels, factorName = 'dose') {
+  return {
+    naming: { fields: { date: '2026-01-02', modality: 'confocal', magnification: '2.5x' } },
+    design: { groups: [], factors: [{ name: factorName, levels }] },
+  };
+}
+
+test('planFilenames attaches the decimal-point warning to exactly the rows whose level has one', () => {
+  const rows = planFilenames(decimalPlanExperiment(['0.5 uM', '500 nM', '1,5 uM', '0p5 uM']), planConfig());
+  const warned = rows.map((entry) => entry.issues.filter((i) => i.message.includes('decimal point')).length);
+  assert.deepEqual(warned, [1, 0, 1, 0]);
+  assert.equal(rows[0].issues[0].field, 'dose');
+  // The message quotes the segment actually written (spaces dropped).
+  assert.ok(rows[0].filename.includes('_05UM_'), rows[0].filename);
+  assert.ok(rows[0].issues[0].message.includes("filename segment '05UM'"), rows[0].issues[0].message);
+});
+
+test('under an id scheme the decimal warning quotes the underscored segment that is written', () => {
+  const experiment = decimalPlanExperiment(['0.5 uM']);
+  experiment.design.idScheme = '{dose}';
+  const [row] = planFilenames(experiment, planConfig());
+  assert.ok(row.filename.includes('_05_UM_'), row.filename);
+  assert.ok(row.issues[0].message.includes("filename segment '05_UM'"), row.issues[0].message);
+});
+
+test('a design factor named like an exempt template field is still checked', () => {
+  const rows = planFilenames(decimalPlanExperiment(['1.5'], 'magnification'), planConfig());
+  assert.deepEqual(rows[0].issues.map((i) => i.field), ['magnification']);
+});
