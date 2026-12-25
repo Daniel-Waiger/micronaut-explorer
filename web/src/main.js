@@ -293,6 +293,7 @@ function init() {
     step.render(main, store, {
       showToast,
       advisor: kb.advisor,
+      optionLists: kb.optionLists,
       router,
       // Steps that need shared orientation/progress context consume the same
       // fresh projection as the shell. Passing it here keeps them from
