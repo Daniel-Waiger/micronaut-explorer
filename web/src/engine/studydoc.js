@@ -29,6 +29,7 @@ import { readoutState, resolveReadoutCanonical, selectControls } from './control
 import { buildLadder } from './stages.js';
 import { derivePanelFacts, resolveMarkerToken, resolvePanel } from './spectra.js';
 import { ANTIBODY_CONJUGATION_MODES, channelSpectralField, normalizeChannels } from './panelAssembly.js';
+import { resolveTechnique, usesFluorescencePanel } from '../core/technique.js';
 
 /**
  * An assay's display label, falling back to a 1-based positional name.
@@ -116,6 +117,17 @@ function readoutMessageFor(state, readoutText, readoutLabel, readoutRuleCount) {
 }
 
 /**
+ * Why no stain/label controls are listed, or `null` when fluorescence logic
+ * applies. An absent list is always explained, never silent.
+ */
+function panelMessageFor(view) {
+  if (usesFluorescencePanel(view)) return null;
+  const { kind, label } = resolveTechnique(view.acquisition);
+  if (kind === null) return 'Choose a modality to see label-related control suggestions.';
+  return `Stain and label controls are suggested only for fluorescence measurements. List the controls ${label} needs from your own protocol.`;
+}
+
+/**
  * Build the full study document. `kb` is the shaped knowledge pack
  * (engine/kbpack.js's shapeAppKb output: readouts, controlRules, stages,
  * stageRules -- and, as of the alpha-readiness controls fix, `index`/
@@ -175,8 +187,12 @@ export function buildStudyDocument(experiment, kb, config, baseTemplate) {
     // path is not being retired.
     const channels = normalizeChannels(view.panel && view.panel.channels);
     const markersText = (view.naming && view.naming.fields && view.naming.fields.markers) || '';
+    const usesFluorescence = usesFluorescencePanel(view);
     let panelDerived;
-    if (channels.length > 0) {
+    if (!usesFluorescence) {
+      // "Nothing declared": no 'panel'-kind control rule may fire.
+      panelDerived = { fluorophoreCount: 0, hasAntibody: false, hasTag: false, classes: [], hasMarkersDeclared: false };
+    } else if (channels.length > 0) {
       // hasAntibody/hasMarkersDeclared read from the CHANNEL's existence and
       // its stated conjugation -- a channel the user has started (a target,
       // an antibody conjugation mode) is a real declared fact even before
@@ -196,7 +212,9 @@ export function buildStudyDocument(experiment, kb, config, baseTemplate) {
       panelDerived = derivePanelFacts(markersText, markerIndex, markersKb, spectra);
     }
     const viewWithDerivedPanel = { ...view, panel: { ...view.panel, derived: panelDerived } };
-    const panelRows = buildPanelRows(channels, markersText, markerIndex, markersKb, spectra);
+    const panelRows = usesFluorescence
+      ? buildPanelRows(channels, markersText, markerIndex, markersKb, spectra)
+      : [];
 
     const firedControls = selectControls(controlRules, viewWithDerivedPanel);
     const readoutControls = firedControls
@@ -206,6 +224,7 @@ export function buildStudyDocument(experiment, kb, config, baseTemplate) {
       state: rState,
       readoutText: view.readoutText || '',
       panel: firedControls.filter((r) => r.kind === 'panel').map((r) => ({ id: r.id, title: r.title, why: r.why })),
+      panelMessage: panelMessageFor(view),
       readout: readoutControls,
       readoutMessage: readoutMessageFor(rState, view.readoutText || '', readoutLabel, readoutControls.length),
     };

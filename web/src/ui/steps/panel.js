@@ -83,6 +83,7 @@ import {
   spilloverPairKey,
 } from '../../engine/panelAssembly.js';
 import { createAdvicePanel } from '../advice.js';
+import { hasDormantPanelData, resolveTechnique, usesFluorescencePanel } from '../../core/technique.js';
 import { fluorophorePickerCreate } from '../fluorophorePicker.js';
 import { renderSpectralView, spectralViewCreateState } from '../spectralView.js';
 import { appendStepHeading } from '../stepHeading.js';
@@ -264,6 +265,7 @@ export function createPanelStep(kb) {
       let spectralHost;
       let spectralViewState;
       let assemblySection;
+      let techniqueNote;
       let channelsList;
       let summary;
       let controlsRow;
@@ -295,6 +297,9 @@ export function createPanelStep(kb) {
       // withdrawing an acknowledgement, which are tagged 'user').
       function prunePanelSpilloverAcks() {
         const nextView = assayView(store.get(), assayId);
+        // A chosen technique that does not use the panel must not cost the
+        // user their saved acknowledgements.
+        if (!usesFluorescencePanel(nextView) && resolveTechnique(nextView.acquisition).kind !== null) return;
         const { entries: nextEntries } = resolveMeasurementFluorophores(nextView, kb);
         const acks = normalizeSpilloverAcks(
           nextView.panel && nextView.panel.spillover && nextView.panel.spillover.acknowledged
@@ -984,6 +989,28 @@ export function createPanelStep(kb) {
         for (const [key, draft] of drafts) interviewFields.get(key)?.control.setDraft(draft);
       }
 
+      // The three fluorescence sections are built once per paint and only
+      // attached while the technique uses them: their elements always exist,
+      // so nothing that writes into them needs its own null check.
+      function placeFluorescenceSections(show) {
+        for (const section of [fluorophoresSection, spectralSection, assemblySection]) {
+          if (!show) section.remove();
+          else if (section.parentNode !== main) main.insertBefore(section, guidanceSection);
+        }
+      }
+
+      function renderTechniqueNote() {
+        let message = '';
+        if (hasDormantPanelData(view)) {
+          const { label } = resolveTechnique(view.acquisition);
+          message = `This measurement has ${currentChannels().length} saved fluorescence channel(s). They are kept, and are not used while the modality is ${label}.`;
+        } else if (!usesFluorescencePanel(view) && resolveTechnique(view.acquisition).kind === null) {
+          message = 'Choose a modality above to see the settings and checks that apply to it.';
+        }
+        techniqueNote.textContent = message;
+        techniqueNote.hidden = !message;
+      }
+
       function paintShell() {
         main.textContent = '';
 
@@ -1000,9 +1027,6 @@ export function createPanelStep(kb) {
         assemblySection = createMicroscopySection('Panel assembly', false, 'assembly');
         guidanceSection = createMicroscopySection('Guidance');
         main.appendChild(acquisitionSection);
-        main.appendChild(fluorophoresSection);
-        main.appendChild(spectralSection);
-        main.appendChild(assemblySection);
         main.appendChild(guidanceSection);
 
         // Name-builder-style boxes (zen-planner Phase 1 feedback): fill a box
@@ -1037,6 +1061,10 @@ export function createPanelStep(kb) {
             notifyChanged();
           },
         });
+
+        techniqueNote = document.createElement('p');
+        techniqueNote.className = 'panel-empty panel-technique-note';
+        acquisitionSection.appendChild(techniqueNote);
 
         const explainer = document.createElement('p');
         explainer.className = 'proposals-empty supporting-description';
@@ -1101,9 +1129,14 @@ export function createPanelStep(kb) {
         view = assayView(store.get(), assayId);
         ({ source, panelState, entries } = resolveMeasurementFluorophores(view, kb));
 
-        renderFluorophoresDerived();
-        refreshSpectralView();
-        renderAssemblyControls();
+        const showFluorescence = usesFluorescencePanel(view);
+        placeFluorescenceSections(showFluorescence);
+        renderTechniqueNote();
+        if (showFluorescence) {
+          renderFluorophoresDerived();
+          refreshSpectralView();
+          renderAssemblyControls();
+        }
         advicePanel.update(view);
         syncInterviewInputs();
       }

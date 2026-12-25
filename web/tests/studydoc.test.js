@@ -10,6 +10,8 @@ import assert from 'node:assert/strict';
 import { buildStudyDocument } from '../src/engine/studydoc.js';
 import { renderMarkdown } from '../src/engine/render/markdown.js';
 import { renderMermaid } from '../src/engine/render/mermaid.js';
+import { renderBenchCard } from '../src/engine/render/benchcard.js';
+import { buildDiagramLayout } from '../src/engine/render/svgDiagram.js';
 import { emptyExperiment } from '../src/core/schema.js';
 import { createDefaultStudy } from '../src/core/defaultStudy.js';
 import { NAMING_CONFIG, BASE_TEMPLATE, readKbJson, realKb } from './fixtures.js';
@@ -498,4 +500,48 @@ test('a user-typed readout (readoutText only, no stored id) resolves to its labe
   assert.equal(view.readout.canonical, 'bacterial-viability');
   assert.equal(view.readout.label, kb.readouts['bacterial-viability'].label);
   assert.doesNotMatch(renderMarkdown(doc), /Readout: null/);
+});
+
+// --- stain/label controls follow the technique ---------------------------
+
+function techniqueDoc(modality, markers) {
+  const experiment = emptyExperiment();
+  const assay = experiment.assays[0];
+  assay.acquisition.modality = modality;
+  if (markers) assay.naming = { fields: { markers } };
+  return buildStudyDocument(experiment, realKb(), NAMING_CONFIG, BASE_TEMPLATE);
+}
+
+test('SEM with a coating label suggests no stain controls and says why', () => {
+  const [assay] = techniqueDoc('SEM', 'gold').assays;
+  assert.deepEqual(assay.controls.panel, []);
+  assert.deepEqual(assay.panelRows, []);
+  assert.match(assay.controls.panelMessage, /controls SEM needs/);
+});
+
+test('confocal keeps the same panel controls and has no panelMessage', () => {
+  const [assay] = techniqueDoc('confocal', 'DAPI-ALEXA488').assays;
+  assert.deepEqual(assay.controls.panel.map((c) => c.id), ['panel-unstained-control', 'panel-single-stain-controls']);
+  assert.equal(assay.controls.panelMessage, null);
+  assert.equal(assay.panelRows.length, 2);
+});
+
+test('no technique and no labels asks for a modality', () => {
+  const [assay] = techniqueDoc('', '').assays;
+  assert.match(assay.controls.panelMessage, /^Choose a modality/);
+});
+
+test('exports for a non-fluorescence measurement show the message, not stain controls or a bare zero count', () => {
+  const doc = techniqueDoc('SEM', 'gold');
+  const markdown = renderMarkdown(doc);
+  assert.ok(markdown.includes(doc.assays[0].controls.panelMessage), markdown);
+  assert.doesNotMatch(markdown, /Unstained|Single-stain|FMO/);
+  const card = renderBenchCard(doc.assays[0]);
+  assert.ok(card.includes(doc.assays[0].controls.panelMessage), card);
+  assert.doesNotMatch(card, /markers field|## Channels/);
+  assert.doesNotMatch(renderMermaid(doc), /0 control\(s\)/);
+  assert.match(renderMermaid(doc), /see plan/);
+  const values = JSON.stringify(buildDiagramLayout(doc));
+  assert.doesNotMatch(values, /0 control\(s\)/);
+  assert.match(values, /see plan/);
 });

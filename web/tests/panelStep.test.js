@@ -107,3 +107,47 @@ test('(e) Enter in the markers interview box commits the value (V4-N2)', () => {
     assert.equal(store.get().assays[0].naming.fields.markers, 'GFP');
   } finally { stub.restore(); }
 });
+
+// --- fluorescence sections follow the technique --------------------------
+
+const sectionTitles = (main) => all(main, '.microscopy-section-summary').map((s) => s.textContent);
+const FLUORESCENCE_TITLES = ['Fluorophores and spillover', 'Spectral view', 'Panel assembly'];
+
+function mountWith(modality, edit = () => {}) {
+  const stub = createDomStub();
+  stub.install();
+  const experiment = seeded();
+  experiment.assays[0].acquisition.modality = modality;
+  edit(experiment.assays[0]);
+  const kb = realKb();
+  const store = createStore(experiment);
+  const main = document.createElement('div');
+  const handle = createPanelStep(kb).render(main, store, { advisor: kb.advisor, embedded: true, onSectionChanged: () => {} });
+  return { stub, store, main, handle };
+}
+const setModality = (store, value) => store.setPath('assays.0.acquisition.modality', value, 'user');
+
+test('the fluorescence sections appear and disappear on refresh, and saved channels are kept', () => {
+  const { stub, store, main, handle } = mountWith('SEM');
+  try {
+    assert.deepEqual(sectionTitles(main), ['Acquisition', 'Guidance']);
+    assert.match(text(main), /This measurement has 2 saved fluorescence channel\(s\)\. They are kept, and are not used while the modality is SEM\./);
+    setModality(store, 'confocal');
+    handle.refresh();
+    assert.deepEqual(sectionTitles(main), ['Acquisition', ...FLUORESCENCE_TITLES, 'Guidance']);
+    assert.doesNotMatch(text(main), /saved fluorescence channel/);
+    setModality(store, 'AFM');
+    handle.refresh();
+    assert.deepEqual(sectionTitles(main), ['Acquisition', 'Guidance']);
+    assert.match(text(main), /modality is AFM/);
+    assert.equal(store.get().assays[0].panel.channels.length, 2);
+  } finally { stub.restore(); }
+});
+
+test('no technique and nothing fluorescence-related: only a prompt to choose a modality', () => {
+  const { stub, main } = mountWith('', (assay) => { assay.panel.channels = []; assay.naming.fields.markers = ''; });
+  try {
+    assert.deepEqual(sectionTitles(main), ['Acquisition', 'Guidance']);
+    assert.match(text(main), /Choose a modality above to see the settings and checks that apply to it\./);
+  } finally { stub.restore(); }
+});

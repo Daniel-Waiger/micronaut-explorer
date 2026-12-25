@@ -267,3 +267,27 @@ test('R4-04/R4-07: every issue in a two-measurement study carries assayId, assay
   assert.ok(m1Ids.has('Measurement one'));
   assert.ok(m2Ids.has('Measurement two'));
 });
+
+// --- spillover follows the technique (usesFluorescencePanel) -------------
+
+function overlapStudy(modality) {
+  const study = emptyExperiment();
+  study.assays[0].acquisition = { ...study.assays[0].acquisition, modality };
+  study.assays[0].naming = { fields: { markers: 'ALEXA488-FITC' } };
+  return checkConformance(study, realKb(), NAMING_CONFIG, BASE_TEMPLATE);
+}
+const panelIssuesOf = (report) => report.assays[0].issues.filter((i) => i.section === 'panel');
+
+test('a non-fluorescence technique emits no spillover issue and is not blocked by it', () => {
+  const report = overlapStudy('SEM');
+  assert.deepEqual(panelIssuesOf(report), []);
+  assert.notEqual(report.readiness, 'blocked');
+});
+
+test('the same markers under confocal, or with no technique chosen, still raise the emission error', () => {
+  for (const modality of ['confocal', '']) {
+    const report = overlapStudy(modality);
+    assert.ok(panelIssuesOf(report).some((i) => i.severity === 'error' && /emission peaks/.test(i.message)), modality);
+    assert.equal(report.readiness, 'blocked', modality);
+  }
+});

@@ -57,8 +57,14 @@ function channelsTable(panelRows) {
 
 function cardControlsSection(controls) {
   const all = [...((controls && controls.panel) || []), ...((controls && controls.readout) || [])];
+  const lines = all.map((c) => `- **${c.title}** -- ${c.why}`);
+  const panelMessage = controls && controls.panelMessage;
+  if (panelMessage) {
+    if (all.length === 0) return `_No controls recommended yet._\n\n${panelMessage}`;
+    return [panelMessage, '', ...lines].join('\n');
+  }
   if (all.length === 0) return '_No controls recommended yet -- answer the readout and markers fields to see them._';
-  return all.map((c) => `- **${c.title}** -- ${c.why}`).join('\n');
+  return lines.join('\n');
 }
 
 /**
@@ -78,6 +84,9 @@ export function renderBenchCard(assay) {
     assay.specimen && assay.specimen.preparation,
   ].filter(Boolean);
 
+  // A chosen non-fluorescence technique has no channel table at all.
+  const channelsNotUsed = Boolean(assay.modality && assay.controls && assay.controls.panelMessage);
+
   const lines = [
     cardHeading(1, `Measurement bench card -- ${assay.label || 'Untitled measurement'}`),
     '',
@@ -86,9 +95,7 @@ export function renderBenchCard(assay) {
     `**Specimen:** ${specimenBits.length > 0 ? specimenBits.join(', ') : 'not answered yet'}`,
     `**Conditions:** ${(assay.design && assay.design.conditionCount) || 0} planned row(s)`,
     '',
-    cardHeading(2, 'Channels'),
-    channelsTable(assay.panelRows),
-    '',
+    ...(channelsNotUsed ? [] : [cardHeading(2, 'Channels'), channelsTable(assay.panelRows), '']),
     cardHeading(2, 'Controls'),
     cardControlsSection(assay.controls),
     '',

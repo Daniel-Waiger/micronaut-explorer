@@ -9,6 +9,7 @@ import { DEFAULT_PROFILE, validateFields, validateTargetPath } from './validatio
 import { flagPanelOverlaps, resolveMeasurementFluorophores } from './spectra.js';
 import { normalizeSpilloverAcks } from './panelAssembly.js';
 import { assayLabel } from './studydoc.js';
+import { usesFluorescencePanel } from '../core/technique.js';
 import { classifyConformanceIssue } from './decisionTriage.js';
 
 function tagged(issues, section) {
@@ -143,7 +144,11 @@ export function checkConformance(experiment, kb, config, baseTemplate) {
     // clearable (a per-pair acknowledgement downgrades error to warning)
     // without making it silently disappear.
     const acknowledged = normalizeSpilloverAcks(view.panel && view.panel.spillover && view.panel.spillover.acknowledged);
-    const flags = flagPanelOverlaps(overlapEntries, overlapRules, { acknowledged });
+    // Spillover is a fluorescence fact: for any other technique the labels
+    // and saved channels are not evaluated (and are left untouched).
+    const flags = usesFluorescencePanel(view)
+      ? flagPanelOverlaps(overlapEntries, overlapRules, { acknowledged })
+      : [];
     issues.push(
       ...tagged(
         flags.map((flag) => ({

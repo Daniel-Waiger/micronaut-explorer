@@ -62,6 +62,8 @@ function controlsSection(controls) {
   if (controls.panel.length > 0) {
     lines.push('- Panel-derived:');
     for (const c of controls.panel) lines.push(`  - **${c.title}** -- ${c.why}`);
+  } else if (controls.panelMessage) {
+    lines.push(`- Panel-derived: ${controls.panelMessage}`);
   }
   lines.push('- Readout-specific:');
   if (controls.readout.length > 0) {

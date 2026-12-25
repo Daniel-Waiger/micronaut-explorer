@@ -405,6 +405,11 @@ function renderControlsNode(parent, controls) {
       list.appendChild(li);
     }
     box.appendChild(list);
+  } else if (controls.panelMessage) {
+    const note = document.createElement('p');
+    note.className = 'overview-controls-empty';
+    note.textContent = controls.panelMessage;
+    box.appendChild(note);
   }
 
   const readoutLabel = document.createElement('div');
