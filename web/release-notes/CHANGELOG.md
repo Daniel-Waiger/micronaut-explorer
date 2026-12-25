@@ -51,6 +51,11 @@ that existing history, not a scheme that was tracked from day one.
   recognized".
 - The general checklist on Review, help text and schedule labels no longer
   assume fluorescence light microscopy.
+- The sample ID no longer has to be three letters followed by two digits.
+  Any ID your lab uses is accepted (`M01`, `Mouse12`, `KO-3`). Letters, digits
+  and hyphens are kept; spaces become underscores and other characters are
+  dropped from the filename. An ID with nothing usable in a filename is still
+  an error.
 
 ## [0.21.0] - 2026-09-12
 

@@ -100,15 +100,15 @@
           <table>
             <thead><tr><th>Field</th><th>Rule</th><th>Example that passes</th></tr></thead>
             <tbody>
-              <tr><td>Sample</td><td>Three letters followed by two digits</td><td><code>ABC01</code>, <code>XYZ12</code></td></tr>
-              <tr><td>Magnification</td><td>The letter X followed by 2–3 digits</td><td><code>X40</code>, <code>X100</code></td></tr>
+              <tr><td>Sample</td><td>Any ID your lab uses. Letters, digits and hyphens are kept; spaces become underscores and other characters are dropped from the filename</td><td><code>M01</code>, <code>Mouse12</code>, <code>KO-3</code></td></tr>
+              <tr><td>Magnification</td><td>The letter X followed by the number (1–6 digits; a decimal point is written as P). A typed <code>63x</code> is read as <code>X63</code></td><td><code>X5</code>, <code>X63</code>, <code>X2P5</code>, <code>X20000</code></td></tr>
               <tr><td>Notes</td><td>Letters, numbers, underscores and hyphens only — no spaces</td><td><code>rescan-1</code></td></tr>
               <tr><td>Experiment type</td><td>Unrestricted by default — any value is accepted</td><td>—</td></tr>
               <tr><td>Markers</td><td>Unrestricted by default; an unrecognized marker is a warning, not an error, when a list of approved markers exists</td><td>—</td></tr>
             </tbody>
           </table>
         </div>
-        <p>Because the experiment-type and marker allow-lists are empty by default, nothing in either field is currently rejected on those grounds — Micronaut ships unrestricted and only enforces the sample, magnification, and notes <em>shapes</em> above. The one exception: the naming template's own default placeholder (<code>UNKNOWN</code>, for example) is never flagged as invalid — only a value you actually typed is checked.</p>
+        <p>Because the experiment-type and marker allow-lists are empty by default, nothing in either field is currently rejected on those grounds — Micronaut ships unrestricted and only enforces the magnification and notes <em>shapes</em> above. The one exception: the naming template's own default placeholder (<code>UNKNOWN</code>, for example) is never flagged as invalid — only a value you actually typed is checked.</p>
         <div class="callout warn"><p><strong>⚠️ Careful.</strong> An unknown marker is <em>flagged</em>, not <em>blocked</em> — it's a warning you can act on or ignore, not a wall stopping you from typing what you actually used.</p></div>
       </section>
 
@@ -116,10 +116,10 @@
         <h2 id="reading-issues">Reading the issues list</h2>
         <p>Below the planned-name list, an issues list shows anything the rules above caught — one line per issue, in the form <code>field: message</code>. Each message is written in plain terms first (what a valid value looks like) with the technical pattern only mentioned afterward for reference. Two severities appear:</p>
         <ul>
-          <li><strong>Error</strong> — a value you typed doesn't match the expected shape (an invalid sample ID, magnification, or notes value). This blocks the study from being marked "ready" on Review.</li>
+          <li><strong>Error</strong> — a value you typed doesn't match the expected shape (an invalid magnification or notes value, or a sample ID with nothing usable in a filename). This blocks the study from being marked "ready" on Review.</li>
           <li><strong>Warning</strong> — something worth a second look but not necessarily wrong: an unrecognized marker, or a filename that would make the full path too long for classic Windows path limits (260 characters). Warnings never block anything on their own — a long path may still work fine (a modern long-path setting, a non-Windows filesystem, WSL), so Micronaut surfaces the risk rather than silently truncating your filename.</li>
         </ul>
-        <div class="callout try"><p><strong>🧪 Try it.</strong> Type <code>ab1</code> into the Sample box on any measurement's Data plan. You'll see an error explaining the expected shape (three letters, two digits) rather than a bare regular expression. Fix it to something like <code>ABC01</code> and watch the issue disappear immediately.</p></div>
+        <div class="callout try"><p><strong>🧪 Try it.</strong> Type <code>high power</code> into the Magnification box on any measurement's Data plan. You'll see an error explaining the expected shape (the letter X followed by the number) rather than a bare regular expression. Fix it to something like <code>X63</code> and watch the issue disappear.</p></div>
       </section>
 
       <section>

@@ -150,7 +150,7 @@ Shipped:
 
 Follow-ups:
 
-- the sample-ID format rule (three letters + two digits) still blocks export
+- characters dropped from a typed sample ID or group label (`#`, `.`, `/`) are not reported; only lost letters and digits are
 - the spillover rule is still peak-distance only and ignores entered filters
 - list contents and technique families need a specialist's review
 - settings are generic, not tied to an instrument
@@ -166,3 +166,8 @@ Found and fixed in the end-of-run review:
 - a modality typed in a different case ("Confocal") was stored verbatim and lost its advice; typed
   values that match a list item are now stored in the list's spelling
 - fluorescence sections, the bench card and help text still said "markers field"
+
+Fixed afterwards on the same branch:
+
+- the sample-ID format rule (three letters + two digits) blocked every export for IDs such as
+  `Mouse12` or `M01`; any filename-safe ID is now accepted

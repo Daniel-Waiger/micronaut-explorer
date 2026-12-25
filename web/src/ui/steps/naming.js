@@ -70,7 +70,7 @@ const FIELD_DEFS = [
   {
     key: 'sample',
     label: 'Sample',
-    placeholder: 'e.g. ABC01',
+    placeholder: 'e.g. M01',
     hint: 'A unique ID for this specimen, animal or sample, so two files from the same experiment never get mixed up.',
   },
   {

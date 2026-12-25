@@ -75,14 +75,36 @@ test('an error-severity issue anywhere fails the gate; the report still lists ev
 
 test('an ANSWERED-but-invalid field is an error that fails the gate', () => {
   const study = createDefaultStudy();
-  study.assays[0].naming = { fields: { ...study.assays[0].naming.fields, sample: 'bad sample!' } };
+  study.assays[0].naming = { fields: { ...study.assays[0].naming.fields, magnification: 'high power' } };
   const report = checkConformance(study, realKb(), NAMING_CONFIG, BASE_TEMPLATE);
   assert.equal(report.pass, false);
   const namingErrors = report.assays.flatMap((a) => a.issues).filter((i) => i.section === 'naming');
   // Plain-language message (engine/validation.js), not the internal profile
-  // key name -- check the field it's about and that it names a valid
-  // example, not the old 'sample_pattern' jargon a user wouldn't parse.
-  assert.ok(namingErrors.some((i) => i.severity === 'error' && i.field === 'sample' && /ABC01/.test(i.message)));
+  // key name -- check the field it's about and that it names a valid example.
+  assert.ok(namingErrors.some((i) => i.severity === 'error' && i.field === 'magnification' && /X63/.test(i.message)));
+});
+
+test('a sample ID in any lab\'s own format is accepted and does not block export', () => {
+  // The old rule accepted only three letters + two digits (ABC01), so Mouse12,
+  // M01 or Pat_0042 each refused every export.
+  for (const sample of ['ABC01', 'Mouse12', 'M01', 'Pat_0042', '12', 'KO-3', 'slide 2']) {
+    const study = emptyExperiment();
+    study.assays[0].acquisition.modality = 'AFM';
+    study.assays[0].naming = { fields: { sample, date: '2026-01-02', exptype: 'CT' } };
+    const report = checkConformance(study, realKb(), NAMING_CONFIG, BASE_TEMPLATE);
+    const sampleIssues = report.assays.flatMap((a) => a.issues).filter((i) => i.field === 'sample');
+    assert.deepEqual(sampleIssues, [], `${sample}: ${JSON.stringify(sampleIssues)}`);
+    assert.notEqual(report.readiness, 'blocked', sample);
+  }
+});
+
+test('a sample ID with nothing usable in a filename is still an error', () => {
+  const study = emptyExperiment();
+  study.assays[0].naming = { fields: { sample: '###', date: '2026-01-02', exptype: 'CT' } };
+  const report = checkConformance(study, realKb(), NAMING_CONFIG, BASE_TEMPLATE);
+  const sampleIssues = report.assays.flatMap((a) => a.issues).filter((i) => i.field === 'sample');
+  assert.ok(sampleIssues.some((i) => i.severity === 'error'), JSON.stringify(sampleIssues));
+  assert.equal(report.readiness, 'blocked');
 });
 
 test('the default study reports its visible date/sample placeholders for every assay', () => {

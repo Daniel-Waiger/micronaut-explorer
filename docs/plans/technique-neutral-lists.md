@@ -98,6 +98,7 @@ built app at the end.
 ## Not in this run
 
 - The sample-ID format rule (three letters + two digits) still blocks export.
+  (Fixed afterwards on the same branch: any filename-safe ID is accepted.)
 - The spillover rule itself (peak distance only; ignores entered filters).
 - Per-row sample IDs and dates in the file plan.
 - The "Observational study" label and the Study map help examples.
