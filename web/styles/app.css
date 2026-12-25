@@ -2700,6 +2700,8 @@ textarea:focus-visible {
 }
 
 .field-row { gap: 7px; }
+.field-check { display: flex; align-items: center; gap: 8px; }
+.field-input:disabled { opacity: .5; cursor: not-allowed; }
 .field-label { color: var(--muted); font-size: 11px; font-weight: 750; letter-spacing: .075em; }
 
 .field-input,
@@ -5537,4 +5539,69 @@ td, th { border-color: var(--line); }
     animation-iteration-count: 1 !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* Checkbox multi-select (ui/questionControl.js, 'multi' questions). The
+   legend is for screen readers: the field grid already shows the label. */
+.multi-control {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  margin: 0;
+  padding: 8px 12px;
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+}
+.multi-legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.multi-options {
+  display: flex;
+  flex-direction: column;
+  max-height: 260px;
+  overflow-y: auto;
+}
+.multi-group-label {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.multi-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  font-size: 14px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.multi-add-row {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+.multi-add-row .multi-add-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.multi-add-button {
+  flex: 0 0 auto;
+  font: inherit;
+  font-size: 14px;
+  color: var(--ink);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0 14px;
+  cursor: pointer;
+}
+.multi-add-button:hover {
+  border-color: var(--accent);
+  color: var(--accent);
 }

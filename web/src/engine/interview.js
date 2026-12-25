@@ -56,7 +56,14 @@ export function loadQuestions(raw) {
       issues.push(interviewIssue(id, `unknown question type '${String(entry.type)}'`));
       return;
     }
-    if ((entry.type === 'choice' || entry.type === 'multi') && (!Array.isArray(entry.options) || entry.options.length === 0)) {
+    // A question naming an optionList gets its items from that list, so it
+    // needs no inline `options`.
+    const optionList = typeof entry.optionList === 'string' ? entry.optionList.trim() : '';
+    if (
+      (entry.type === 'choice' || entry.type === 'multi') &&
+      !optionList &&
+      (!Array.isArray(entry.options) || entry.options.length === 0)
+    ) {
       issues.push(interviewIssue(id, `question type '${entry.type}' requires a non-empty 'options' array`));
       return;
     }
@@ -79,6 +86,9 @@ export function loadQuestions(raw) {
       // that is deliberate (unknown properties should not leak into the
       // engine unexamined), but it means every new property needs this line.
       allowOther: entry.allowOther === true,
+      // Present only when set, so a question without them loads as before.
+      ...(optionList ? { optionList } : {}),
+      ...(entry.optional === true ? { optional: true } : {}),
       askWhen: entry.askWhen,
       priority: typeof entry.priority === 'number' ? entry.priority : 0,
       tag: typeof entry.tag === 'string' && entry.tag ? entry.tag : DEFAULT_ANSWER_TAG,

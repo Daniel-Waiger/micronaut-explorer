@@ -89,6 +89,11 @@ function appendChooserHelp(cell, question) {
  * is a no-op: an unfilled field is a skipped question, never a committed
  * blank.
  *
+ * `optionGroupsFor(question)`, when given, supplies the grouped items
+ * ([{label, options}]) for a question's choice or checkbox list; this module
+ * stays store-agnostic. A multi question commits an array, and an empty array
+ * is skipped like an empty box.
+ *
  * `experience` ('novice' | 'occasional' | 'frequent' | null | undefined,
  * zen-planner experience-verbosity slice) is threaded straight from the
  * step's own render(ctx) call, same as advice.js's defaultExpanded --
@@ -98,7 +103,7 @@ function appendChooserHelp(cell, question) {
  * value (including the pre-onboarding null default) renders exactly as
  * before this slice.
  */
-export function renderFieldInterview(container, { questions, onCommit, experience } = {}) {
+export function renderFieldInterview(container, { questions, onCommit, experience, optionGroupsFor } = {}) {
   container.textContent = '';
   const list = Array.isArray(questions) ? questions : [];
 
@@ -148,10 +153,16 @@ export function renderFieldInterview(container, { questions, onCommit, experienc
     const control = buildQuestionControl(question, question.currentValue, {
       className: 'field-input',
       placeholder: question.placeholder,
+      optionGroups: typeof optionGroupsFor === 'function' ? optionGroupsFor(question) : undefined,
     });
-    const primaryInput = control.element.matches && control.element.matches('input, select')
-      ? control.element
-      : control.element.querySelector && control.element.querySelector('input, select');
+    // A checkbox group is named by its own <legend>; pointing the question
+    // label at its first checkbox would rename that box and make a click on
+    // the label toggle it.
+    const primaryInput = control.multi
+      ? null
+      : control.element.matches && control.element.matches('input, select')
+        ? control.element
+        : control.element.querySelector && control.element.querySelector('input, select');
     if (primaryInput) {
       primaryInput.id = `field-interview-${question.id || question.field || index}`.replace(/[^A-Za-z0-9_-]/g, '-');
       labelText.htmlFor = primaryInput.id;
@@ -163,7 +174,7 @@ export function renderFieldInterview(container, { questions, onCommit, experienc
     // the tooltip shows whether the pointer is over the frame or the field.
     if (question.why) {
       control.element.title = question.why;
-      const firstInput = control.element.querySelector && control.element.querySelector('input, select');
+      const firstInput = !control.multi && control.element.querySelector && control.element.querySelector('input, select');
       if (firstInput) firstInput.title = question.why;
     }
     commitRow.appendChild(control.element);
@@ -187,7 +198,7 @@ export function renderFieldInterview(container, { questions, onCommit, experienc
       // Empty = skipped, never a committed blank. Number 0 (a real 0-minute
       // duration) is also treated as "nothing to schedule", matching
       // engine/render/ics.js, which omits a <= 0 stage.
-      if (raw === '' || raw === undefined || raw === null) return;
+      if (raw === '' || raw === undefined || raw === null || (Array.isArray(raw) && raw.length === 0)) return;
       if (typeof onCommit === 'function') onCommit(question, raw);
     });
     const actions = document.createElement('div');
