@@ -129,7 +129,7 @@
       "kind": "tip",
       "concept": "replicate structure",
       "title": "SEM/TEM samples often don't have the usual biological/technical replicate structure",
-      "body": "Electron microscopy sample prep frequently produces one usable block or grid per condition rather than the parallel biological replicates a light-microscopy design assumes. Leave the replicate fields blank rather than forcing a count that doesn't reflect anything real.",
+      "body": "Electron microscopy sample prep frequently produces one usable block or grid per condition rather than the parallel biological replicates a light-microscopy design assumes. Where that is so, tick 'Replicates do not apply to this measurement' under the replicate fields in Samples & design rather than forcing a count that doesn't reflect anything real.",
       "when": { "in": ["acquisition.modality", ["SEM", "TEM"]] },
       "priority": 20
     },

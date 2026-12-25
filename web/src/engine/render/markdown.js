@@ -38,6 +38,7 @@ function designSection(design) {
   }
   if (design.biologicalReplicates) lines.push(`- Biological replicates: ${design.biologicalReplicates}`);
   if (design.technicalReplicates) lines.push(`- Technical replicates: ${design.technicalReplicates}`);
+  if (design.replicatesNotApplicable) lines.push('- Replicates: not applicable');
   if (design.issues.length > 0) {
     lines.push('- **Samples & design issues:**');
     for (const issue of design.issues) lines.push(`  - (${issue.severity}) ${issue.field}: ${issue.message}`);

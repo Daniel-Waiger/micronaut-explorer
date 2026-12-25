@@ -46,6 +46,7 @@ function summarizeDesign(design) {
   }
   if (d.biologicalReplicates) parts.push(`${d.biologicalReplicates} bio`);
   if (d.technicalReplicates) parts.push(`${d.technicalReplicates} tech`);
+  if (d.replicatesNotApplicable) parts.push('reps not applicable');
   return parts.length > 0 ? parts.join(', ') : 'no axes set yet';
 }
 

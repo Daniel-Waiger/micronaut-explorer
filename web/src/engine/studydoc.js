@@ -23,7 +23,7 @@
 // Pure module: no DOM. Imports only other pure engine/core modules.
 
 import { assayView } from '../core/assay.js';
-import { conditionIssues, expandConditions } from './conditions.js';
+import { conditionIssues, designReplicatesNotApplicable, expandConditions } from './conditions.js';
 import { effectiveNamingFields, planFilenames, studyNameIssues } from './plan.js';
 import { readoutState, resolveReadoutCanonical, selectControls } from './controls.js';
 import { buildLadder } from './stages.js';
@@ -245,6 +245,7 @@ export function buildStudyDocument(experiment, kb, config, baseTemplate) {
         })),
         biologicalReplicates: design.biologicalReplicates ?? null,
         technicalReplicates: design.technicalReplicates ?? null,
+        ...(designReplicatesNotApplicable(design) ? { replicatesNotApplicable: true } : {}),
         conditionCount: conditions.length,
         issues: designIssues,
       },

@@ -5,7 +5,7 @@
 // report.
 
 import { assayView } from '../core/assay.js';
-import { conditionIssues } from './conditions.js';
+import { conditionIssues, designReplicatesNotApplicable } from './conditions.js';
 import { decisionTriage } from './decisionTriage.js';
 import { buildExperimentMap } from './experimentMap.js';
 import { phaseQuestions } from './interview.js';
@@ -97,6 +97,7 @@ function designProgress(design) {
     factors.length > 0 ||
     hasValue(design && design.biologicalReplicates) ||
     hasValue(design && design.technicalReplicates) ||
+    designReplicatesNotApplicable(design) ||
     hasValue(design && design.idScheme);
 
   // conditionIssues is the existing design validator. Any issue deserves a

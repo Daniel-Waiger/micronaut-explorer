@@ -463,7 +463,11 @@ export const studyStep = {
           Number.isFinite(bio) ? `${bio} biological` : null,
           Number.isFinite(tech) ? `${tech} technical` : null,
         ].filter(Boolean).join(', ');
-        appendCell(row, 'measurement-registry-replicates', replicates || '—');
+        appendCell(
+          row,
+          'measurement-registry-replicates',
+          mapped?.replicatesNotApplicable ? 'not applicable' : replicates || '—'
+        );
 
         appendCell(row, 'measurement-registry-basename', studyAssayBaseName(store, assay.id));
 

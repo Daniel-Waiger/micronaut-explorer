@@ -1,4 +1,4 @@
-import { conditionIssues, formatReplicateToken } from '../../engine/conditions.js';
+import { conditionIssues, designReplicatesNotApplicable, formatReplicateToken } from '../../engine/conditions.js';
 import { finalizeFields, renderName } from '../../engine/naming.js';
 import { validateTargetPath } from '../../engine/validation.js';
 import { effectiveNamingFields, planFilenames } from '../../engine/plan.js';
@@ -268,6 +268,9 @@ export const designStep = {
         const raw = input.value;
         const { path, slotKey } = scopeWrite(store.get(), storePath, assayId);
         store.setPath(path, raw === '' ? null : Number(raw), 'user', { slotKey });
+        // A count typed over a stale 'do not apply' answer (one a proposal
+        // filled in) retracts it, so clearing the box cannot resurrect it.
+        if (currentDesign().replicatesNotApplicable === true) writeReplicatesNotApplicable(false);
         renderConditions();
         lastPainted[lastPaintedKey] = input.value;
         notifyChanged();
@@ -289,6 +292,53 @@ export const designStep = {
       "How many technical replicates you have -- repeat measurements of the SAME sample. Leave blank if this doesn't apply.",
       'techRep'
     );
+
+    function writeReplicatesNotApplicable(value) {
+      const { path, slotKey } = scopeWrite(store.get(), 'design.replicatesNotApplicable', assayId);
+      store.setPath(path, value, 'user', { slotKey });
+    }
+
+    const noRepsRow = document.createElement('label');
+    noRepsRow.className = 'field-check';
+    const noRepsInput = document.createElement('input');
+    noRepsInput.type = 'checkbox';
+    noRepsRow.appendChild(noRepsInput);
+    const noRepsLabel = document.createElement('span');
+    noRepsLabel.textContent = 'Replicates do not apply to this measurement';
+    noRepsRow.appendChild(noRepsLabel);
+    main.appendChild(noRepsRow);
+    const noRepsHint = document.createElement('p');
+    noRepsHint.className = 'proposals-empty supporting-description';
+    noRepsHint.textContent =
+      'For example a single specimen characterised once. This is recorded as a decision, so it is no longer listed as open.';
+    main.appendChild(noRepsHint);
+
+    function syncReplicatesNotApplicable() {
+      const notApplicable = designReplicatesNotApplicable(currentDesign());
+      noRepsInput.checked = notApplicable;
+      bioRepInput.disabled = notApplicable;
+      techRepInput.disabled = notApplicable;
+    }
+
+    noRepsInput.addEventListener('change', () => {
+      if (noRepsInput.checked) {
+        // Clear through the same write path the inputs use: an emptied field
+        // is a clear, never a lock.
+        for (const [input, storePath, key] of [
+          [bioRepInput, 'design.biologicalReplicates', 'bioRep'],
+          [techRepInput, 'design.technicalReplicates', 'techRep'],
+        ]) {
+          const { path, slotKey } = scopeWrite(store.get(), storePath, assayId);
+          store.setPath(path, null, 'user', { slotKey });
+          input.value = '';
+          lastPainted[key] = '';
+        }
+      }
+      writeReplicatesNotApplicable(noRepsInput.checked);
+      syncReplicatesNotApplicable();
+      renderConditions();
+      notifyChanged();
+    });
 
     const idSchemeRow = document.createElement('label');
     idSchemeRow.className = 'field-row';
@@ -633,6 +683,7 @@ export const designStep = {
       lastPainted.bioRep = bioRepInput.value;
       lastPainted.techRep = techRepInput.value;
       lastPainted.idScheme = idSchemeInput.value;
+      syncReplicatesNotApplicable();
       renderGroups();
       renderFactors();
       renderConditions();
@@ -668,6 +719,7 @@ export const designStep = {
       syncOne(bioRepInput, 'bioRep', design.biologicalReplicates ?? '');
       syncOne(techRepInput, 'techRep', design.technicalReplicates ?? '');
       syncOne(idSchemeInput, 'idScheme', design.idScheme || '');
+      syncReplicatesNotApplicable();
     }
 
     function refresh() {

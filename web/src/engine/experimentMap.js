@@ -3,6 +3,7 @@
 // never infer orientation from prose or array positions themselves.
 
 import { classifyConformanceIssue } from './decisionTriage.js';
+import { designReplicatesNotApplicable } from './conditions.js';
 
 const EXPERIMENT_MAP_DECISION_TIERS = Object.freeze([
   'study-shape',
@@ -267,6 +268,7 @@ export function buildExperimentMap(experiment, inputs = {}) {
       specimenSummary: specimenSummary(assay),
       biologicalReplicates: design.biologicalReplicates ?? null,
       technicalReplicates: design.technicalReplicates ?? null,
+      ...(designReplicatesNotApplicable(design) ? { replicatesNotApplicable: true } : {}),
       modality: experimentMapText(acquisition.modality),
       groups: assayGroups,
       state,
@@ -312,13 +314,16 @@ export function buildExperimentMap(experiment, inputs = {}) {
     }
 
     const biologicalReplicates = design.biologicalReplicates;
-    const replicateState = stateFor(
-      biologicalReplicates,
-      slots,
-      [`assay:${assay.id}.design.biologicalReplicates`],
-      skipped,
-      [`biological-replicates:${assay.id}`, `assay:${assay.id}.design.biologicalReplicates`]
-    );
+    // 'Replicates do not apply' is itself the answer, so nothing stays open.
+    const replicateState = designReplicatesNotApplicable(design)
+      ? 'answered'
+      : stateFor(
+          biologicalReplicates,
+          slots,
+          [`assay:${assay.id}.design.biologicalReplicates`],
+          skipped,
+          [`biological-replicates:${assay.id}`, `assay:${assay.id}.design.biologicalReplicates`]
+        );
     if (replicateState !== 'answered') {
       decisions.push(decision(`biological-replicates:${assay.id}`, 'measurement-design', `Decide biological replicates for ${measurement.label}`, 'State the number of independent or biological replicates.', 'design', replicateState, assay.id));
     }
