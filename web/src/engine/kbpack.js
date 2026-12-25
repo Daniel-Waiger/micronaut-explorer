@@ -20,16 +20,18 @@ import { loadAdvisorRules } from './advisor.js';
 import { loadControlRules, loadReadouts } from './controls.js';
 import { loadStages } from './stages.js';
 import { loadSpectraKb } from './spectra.js';
+import { loadOptionLists } from './optionLists.js';
 
 /**
  * Shape the raw KB object into { index, markersKb, questions, advisor,
  * advisorReviewStatus, advisorNote, readouts, controlRules,
  * controlsReviewStatus, controlsNote, stages, stageRules, spectra,
- * overlapRules, issues }.
+ * overlapRules, optionLists, optionListsReviewStatus, optionListsNote, issues }.
  *
  * `raw` is globalThis.__MICRONAUT_KB__ (or an already-defaulted `{}`):
  * an object keyed by filename stem -- `raw.markers`, `raw.questions`,
- * `raw.advisor`, `raw.readouts`, `raw.controls`, `raw.stages`, `raw.spectra`
+ * `raw.advisor`, `raw.readouts`, `raw.controls`, `raw.stages`, `raw.spectra`,
+ * `raw.optionLists`
  * -- aggregated at build/dev time from web/kb/*.json.
  *
  * `markersKb` is `loadKb`'s own `{version, markers, ambiguousInFreeText}`
@@ -60,6 +62,12 @@ export function shapeAppKb(raw) {
   );
   const { stages, rules: stageRules, issues: stageIssues } = loadStages(source.stages);
   const { fluorophores: spectra, overlapRules, issues: spectraIssues } = loadSpectraKb(source.spectra);
+  const {
+    lists: optionLists,
+    reviewStatus: optionListsReviewStatus,
+    note: optionListsNote,
+    issues: optionListIssues,
+  } = loadOptionLists(source.optionLists);
 
   return {
     index,
@@ -76,6 +84,9 @@ export function shapeAppKb(raw) {
     stageRules,
     spectra,
     overlapRules,
-    issues: [...markerIssues, ...advisorIssues, ...readoutIssues, ...controlIssues, ...stageIssues, ...spectraIssues],
+    optionLists,
+    optionListsReviewStatus,
+    optionListsNote,
+    issues: [...markerIssues, ...advisorIssues, ...readoutIssues, ...controlIssues, ...stageIssues, ...spectraIssues, ...optionListIssues],
   };
 }

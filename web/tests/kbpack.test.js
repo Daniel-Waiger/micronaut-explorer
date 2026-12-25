@@ -14,6 +14,8 @@ import { readKbJson, realKb } from './fixtures.js';
 // `issues.length === 0` for an otherwise-complete raw object, so adding
 // spectra wiring (PAN-3) doesn't force each of those tests to know its full
 // shape just to stay issue-free.
+const VALID_OPTION_LISTS = { version: 1, lists: {} };
+
 const VALID_SPECTRA = {
   version: 1,
   fluorophores: {},
@@ -44,6 +46,7 @@ test('a raw.advisor pack reaches the returned advisor rules -- the exact wiring 
     controls: { version: 1, rules: [] },
     stages: { version: 1, stages: [], rules: [] },
     spectra: VALID_SPECTRA,
+    optionLists: VALID_OPTION_LISTS,
   });
   assert.equal(issues.length, 0);
   assert.equal(advisor.length, 1);
@@ -67,6 +70,7 @@ test('shapeAppKb exposes advisorReviewStatus/advisorNote and controlsReviewStatu
     controls: { version: 1, reviewStatus: 'source-cited', note: 'controls note', rules: [] },
     stages: { version: 1, stages: [], rules: [] },
     spectra: VALID_SPECTRA,
+    optionLists: VALID_OPTION_LISTS,
   });
   assert.equal(advisorReviewStatus, 'source-cited');
   assert.equal(advisorNote, 'advisor note');
@@ -108,6 +112,7 @@ test('raw.readouts and raw.controls reach the returned readouts/controlRules -- 
       ],
     },
     spectra: VALID_SPECTRA,
+    optionLists: VALID_OPTION_LISTS,
   });
   assert.equal(issues.length, 0);
   assert.deepEqual(readouts.ros, { label: 'Intracellular ROS', aliases: ['dcf'] });
@@ -135,6 +140,7 @@ test('raw.stages reaches the returned stages/stageRules -- the same wiring gap a
       rules: [{ id: 'note-1', stage: 'idea', when: { exists: 'researchQuestion' }, note: 'y'.repeat(40), priority: 0 }],
     },
     spectra: VALID_SPECTRA,
+    optionLists: VALID_OPTION_LISTS,
   });
   assert.equal(issues.length, 0);
   assert.equal(stages.length, 1);
@@ -161,6 +167,7 @@ test('a raw object with every sub-pack present yields zero issues', () => {
     controls: { version: 1, rules: [] },
     stages: { version: 1, stages: [], rules: [] },
     spectra: VALID_SPECTRA,
+    optionLists: VALID_OPTION_LISTS,
   });
   assert.deepEqual(questions, []);
   assert.deepEqual(advisor, []);
@@ -194,6 +201,7 @@ test('raw.spectra reaches the returned spectra/overlapRules -- the same wiring g
       },
       fluorophores: { DYEA: { excitationPeakNm: 490, emissionPeakNm: 525, reviewStatus: 'claude-drafted' } },
     },
+    optionLists: VALID_OPTION_LISTS,
   });
   assert.equal(issues.length, 0);
   assert.ok(spectra.DYEA);
