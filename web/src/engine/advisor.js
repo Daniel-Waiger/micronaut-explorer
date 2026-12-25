@@ -4,7 +4,8 @@
 // the "what" -- see docs/plans/planner-web-mvp-usecases.md section 2: code
 // may know the SHAPE of a rule; only data may know its CONTENT.
 //
-// Pure module: no DOM, no store, no globals. Imports only evaluatePredicate.
+// Pure module: no DOM, no store, no globals. Imports only evaluatePredicate and the
+// technique-spelling helper.
 //
 // Mirrors engine/interview.js's loadQuestions discipline deliberately: an
 // explicit whitelist object, never a spread of the raw entry, so a new rule
@@ -14,6 +15,7 @@
 // (a spread that silently dropped a new property) once already.
 
 import { evaluatePredicate } from './predicate.js';
+import { withCanonicalModality } from '../core/technique.js';
 
 // Surfaces that have a live advice renderer TODAY. Deliberately NOT
 // pre-authorizing a future surface (e.g. a panel/spillover page): a rule
@@ -234,10 +236,11 @@ export function loadAdvisorRules(raw) {
  * that blanks the whole panel.
  */
 export function selectAdvice(rules, experiment, surface) {
+  const view = withCanonicalModality(experiment);
   const matching = rules.filter((rule) => {
     if (surface !== null && !rule.surfaces.includes(surface)) return false;
     try {
-      return evaluatePredicate(rule.when, experiment);
+      return evaluatePredicate(rule.when, view);
     } catch {
       return false;
     }

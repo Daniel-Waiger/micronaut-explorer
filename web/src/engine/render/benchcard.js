@@ -33,7 +33,7 @@ function cardHeading(level, text) {
 function channelsTable(panelRows) {
   const rows = Array.isArray(panelRows) ? panelRows : [];
   if (rows.length === 0) {
-    return '_No channels declared yet -- fill in the markers field or the structured panel on the Color panel step._';
+    return '_No channels declared yet -- fill in the Labels / contrast field or Panel assembly in the Acquisition section of the measurement._';
   }
   const lines = [
     '| Target | Fluorophore | Ex/Em (nm) | Detection filter (center/bandwidth nm) |',
@@ -55,10 +55,25 @@ function channelsTable(panelRows) {
   return lines.join('\n');
 }
 
+function cardAcquisitionLines(acquisition) {
+  if (!acquisition) return [];
+  const settings = Array.isArray(acquisition.settings) ? acquisition.settings : [];
+  return [
+    ...(acquisition.familyLabel ? [`**Family:** ${acquisition.familyLabel}`] : []),
+    ...(settings.length > 0 ? ['**Acquisition settings:**', ...settings.map((s) => `- ${s.label}: ${s.value}`)] : []),
+  ];
+}
+
 function cardControlsSection(controls) {
   const all = [...((controls && controls.panel) || []), ...((controls && controls.readout) || [])];
-  if (all.length === 0) return '_No controls recommended yet -- answer the readout and markers fields to see them._';
-  return all.map((c) => `- **${c.title}** -- ${c.why}`).join('\n');
+  const lines = all.map((c) => `- **${c.title}** -- ${c.why}`);
+  const panelMessage = controls && controls.panelMessage;
+  if (panelMessage) {
+    if (all.length === 0) return `_No controls recommended yet._\n\n${panelMessage}`;
+    return [panelMessage, '', ...lines].join('\n');
+  }
+  if (all.length === 0) return '_No controls recommended yet -- answer the readout and Labels / contrast fields to see them._';
+  return lines.join('\n');
 }
 
 /**
@@ -78,17 +93,20 @@ export function renderBenchCard(assay) {
     assay.specimen && assay.specimen.preparation,
   ].filter(Boolean);
 
+  // A chosen non-fluorescence technique has no channel table at all.
+  const channelsNotUsed = Boolean(assay.modality && assay.controls && assay.controls.panelMessage);
+
   const lines = [
     cardHeading(1, `Measurement bench card -- ${assay.label || 'Untitled measurement'}`),
     '',
     `**Readout:** ${(assay.readout && assay.readout.text) || 'not answered yet'}`,
     `**Modality:** ${assay.modality || 'not answered yet'}`,
+    ...cardAcquisitionLines(assay.acquisition),
+    ...(assay.acquisition && assay.acquisition.settings && assay.acquisition.settings.length > 0 ? [''] : []),
     `**Specimen:** ${specimenBits.length > 0 ? specimenBits.join(', ') : 'not answered yet'}`,
     `**Conditions:** ${(assay.design && assay.design.conditionCount) || 0} planned row(s)`,
     '',
-    cardHeading(2, 'Channels'),
-    channelsTable(assay.panelRows),
-    '',
+    ...(channelsNotUsed ? [] : [cardHeading(2, 'Channels'), channelsTable(assay.panelRows), '']),
     cardHeading(2, 'Controls'),
     cardControlsSection(assay.controls),
     '',

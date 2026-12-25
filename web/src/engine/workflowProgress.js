@@ -5,7 +5,7 @@
 // report.
 
 import { assayView } from '../core/assay.js';
-import { conditionIssues } from './conditions.js';
+import { conditionIssues, designReplicatesNotApplicable } from './conditions.js';
 import { decisionTriage } from './decisionTriage.js';
 import { buildExperimentMap } from './experimentMap.js';
 import { phaseQuestions } from './interview.js';
@@ -71,21 +71,25 @@ function hasValue(value) {
   return value !== null && value !== undefined && (typeof value !== 'string' || value.trim() !== '');
 }
 
+// Optional questions (questions.json) never hold a phase back from 'complete'
+// and are not counted; a value in one still shows the phase has been started.
 function phaseProgress(questions, experiment, phase) {
   const fields = phaseQuestions(Array.isArray(questions) ? questions : [], experiment, phase);
-  const answered = fields.filter((field) => field.confirmed).length;
-  const hasDraftValue = fields.some((field) => hasValue(field.currentValue));
+  const required = fields.filter((field) => !field.optional);
+  const total = required.length;
+  const answered = required.filter((field) => field.confirmed).length;
+  // An emptied multi-select stores [], which is not a value.
+  const hasDraftValue = fields.some((field) =>
+    Array.isArray(field.currentValue) ? field.currentValue.length > 0 : hasValue(field.currentValue),
+  );
 
-  if (fields.length === 0) {
-    return { state: 'not-started', confirmed: 0, total: 0 };
-  }
-  if (answered === fields.length) {
-    return { state: 'complete', confirmed: answered, total: fields.length };
+  if (total > 0 && answered === total) {
+    return { state: 'complete', confirmed: answered, total };
   }
   if (answered > 0 || hasDraftValue) {
-    return { state: 'in-progress', confirmed: answered, total: fields.length };
+    return { state: 'in-progress', confirmed: answered, total };
   }
-  return { state: 'not-started', confirmed: 0, total: fields.length };
+  return { state: 'not-started', confirmed: 0, total };
 }
 
 function designProgress(design) {
@@ -97,6 +101,7 @@ function designProgress(design) {
     factors.length > 0 ||
     hasValue(design && design.biologicalReplicates) ||
     hasValue(design && design.technicalReplicates) ||
+    designReplicatesNotApplicable(design) ||
     hasValue(design && design.idScheme);
 
   // conditionIssues is the existing design validator. Any issue deserves a
@@ -139,7 +144,9 @@ function hasContent(value, seen = new WeakSet()) {
     seen.add(value);
     return Object.values(value).some((child) => hasContent(child, seen));
   }
-  return hasValue(value);
+  // An unset flag (design.replicatesNotApplicable: false on every new assay)
+  // is not something the user entered.
+  return value !== false && hasValue(value);
 }
 
 function anyAssayHasGroups(assays) {

@@ -10,8 +10,12 @@ import assert from 'node:assert/strict';
 import { buildStudyDocument } from '../src/engine/studydoc.js';
 import { renderMarkdown } from '../src/engine/render/markdown.js';
 import { renderMermaid } from '../src/engine/render/mermaid.js';
+import { renderJson } from '../src/engine/render/json.js';
+import { renderBenchCard } from '../src/engine/render/benchcard.js';
+import { buildDiagramLayout } from '../src/engine/render/svgDiagram.js';
 import { emptyExperiment } from '../src/core/schema.js';
 import { createDefaultStudy } from '../src/core/defaultStudy.js';
+import { loadQuestions } from '../src/engine/interview.js';
 import { NAMING_CONFIG, BASE_TEMPLATE, readKbJson, realKb } from './fixtures.js';
 
 // --- Determinism ---------------------------------------------------------
@@ -420,11 +424,11 @@ test('renderMarkdown never renders an empty controls section as silence', () => 
   assert.match(md, /Readout not answered yet/);
 });
 
-test('renderMarkdown renders the "How to run this study" ladder EXACTLY ONCE, not once per measurement', () => {
+test('renderMarkdown renders the "Before the full study" ladder EXACTLY ONCE, not once per measurement', () => {
   const doc = buildStudyDocument(createDefaultStudy(), realKb(), NAMING_CONFIG, BASE_TEMPLATE);
   const md = renderMarkdown(doc);
   assert.equal(doc.assays.length, 4, 'sanity: the default study has 4 assays');
-  const headingCount = (md.match(/^## How to run this study$/gm) || []).length;
+  const headingCount = (md.match(/^## Before the full study: a general checklist$/gm) || []).length;
   assert.equal(headingCount, 1, `expected exactly one ladder heading, got ${headingCount}`);
   const ladder = md.split(/^## Measurement /m, 1)[0];
   assert.doesNotMatch(ladder, /\bassay\b/i, 'human-facing ladder prose uses the shared Measurement terminology');
@@ -498,4 +502,266 @@ test('a user-typed readout (readoutText only, no stored id) resolves to its labe
   assert.equal(view.readout.canonical, 'bacterial-viability');
   assert.equal(view.readout.label, kb.readouts['bacterial-viability'].label);
   assert.doesNotMatch(renderMarkdown(doc), /Readout: null/);
+});
+
+// --- stain/label controls follow the technique ---------------------------
+
+function techniqueDoc(modality, markers) {
+  const experiment = emptyExperiment();
+  const assay = experiment.assays[0];
+  assay.acquisition.modality = modality;
+  if (markers) assay.naming = { fields: { markers } };
+  return buildStudyDocument(experiment, realKb(), NAMING_CONFIG, BASE_TEMPLATE);
+}
+
+test('SEM with a coating label suggests no stain controls and says why', () => {
+  const [assay] = techniqueDoc('SEM', 'gold').assays;
+  assert.deepEqual(assay.controls.panel, []);
+  assert.deepEqual(assay.panelRows, []);
+  assert.match(assay.controls.panelMessage, /controls SEM needs/);
+});
+
+test('confocal keeps the same panel controls and has no panelMessage', () => {
+  const [assay] = techniqueDoc('confocal', 'DAPI-ALEXA488').assays;
+  assert.deepEqual(assay.controls.panel.map((c) => c.id), ['panel-unstained-control', 'panel-single-stain-controls']);
+  assert.equal(assay.controls.panelMessage, null);
+  assert.equal(assay.panelRows.length, 2);
+});
+
+test('no technique and no labels asks for a modality', () => {
+  const [assay] = techniqueDoc('', '').assays;
+  assert.match(assay.controls.panelMessage, /^Choose a modality/);
+});
+
+test('exports for a non-fluorescence measurement show the message, not stain controls or a bare zero count', () => {
+  const doc = techniqueDoc('SEM', 'gold');
+  const markdown = renderMarkdown(doc);
+  assert.ok(markdown.includes(doc.assays[0].controls.panelMessage), markdown);
+  assert.doesNotMatch(markdown, /Unstained|Single-stain|FMO/);
+  const card = renderBenchCard(doc.assays[0]);
+  assert.ok(card.includes(doc.assays[0].controls.panelMessage), card);
+  assert.doesNotMatch(card, /markers field|## Channels/);
+  assert.doesNotMatch(renderMermaid(doc), /0 control\(s\)/);
+  assert.match(renderMermaid(doc), /see plan/);
+  const values = JSON.stringify(buildDiagramLayout(doc));
+  assert.doesNotMatch(values, /0 control\(s\)/);
+  assert.match(values, /see plan/);
+});
+
+// --- Readout: a generic extendable list, shown plainly -----------------------
+
+const NO_READOUT_SUGGESTIONS =
+  'No readout-specific control suggestions for this readout. List the controls it needs from your own protocol.';
+
+test('the readout question offers the generic readout list, not the example study\'s four readouts', () => {
+  const { questions, issues } = loadQuestions(realKb().questions);
+  assert.deepEqual(issues, []);
+  const readout = questions.find((q) => q.id === 'readout');
+  assert.equal(readout.optionList, 'readout');
+  assert.equal(readout.options, undefined);
+  assert.equal(readout.allowOther, true);
+});
+
+test('a readout without specific suggestions is printed as typed, with the remark confined to Controls', () => {
+  const study = emptyExperiment();
+  study.assays[0].readoutText = 'Surface topography / roughness';
+  const doc = buildStudyDocument(study, realKb(), NAMING_CONFIG, BASE_TEMPLATE);
+  const assay = doc.assays[0];
+  assert.equal(assay.readout.state, 'unrecognized');
+  assert.equal(assay.controls.readoutMessage, NO_READOUT_SUGGESTIONS);
+  const markdown = renderMarkdown(doc);
+  const mermaid = renderMermaid(doc);
+  const svg = JSON.stringify(buildDiagramLayout(doc).nodes.map((n) => [n.caption, n.value, n.label, n.text, n.title]));
+  for (const output of [markdown, mermaid, svg]) assert.doesNotMatch(output, /recogni[sz]/i);
+  assert.match(markdown, /\*\*Readout:\*\* Surface topography \/ roughness/);
+  assert.match(mermaid, /Readout: Surface topography/);
+  assert.match(svg, /Surface topography/);
+});
+
+// --- Acquisition family and settings -------------------------------------
+
+function acquisitionStudy(acquisition) {
+  const study = emptyExperiment();
+  study.assays[0].acquisition = acquisition;
+  return study;
+}
+
+function acquisitionDoc(acquisition) {
+  return buildStudyDocument(acquisitionStudy(acquisition), realKb(), NAMING_CONFIG, BASE_TEMPLATE);
+}
+
+const CONFOCAL_ACQUISITION = {
+  instrument: 'Scope A',
+  modality: 'confocal',
+  objective: '63x/1.4 oil',
+  settings: { lightSources: ['488 nm', '561 nm'] },
+};
+
+test('acquisition: confocal settings carry family and priority-ordered values', () => {
+  const [assay] = acquisitionDoc(CONFOCAL_ACQUISITION).assays;
+  assert.equal(assay.modality, 'confocal');
+  assert.deepEqual(assay.acquisition, {
+    modality: 'confocal',
+    familyLabel: 'Fluorescence light microscopy',
+    settings: [
+      { label: 'Objective', value: '63x/1.4 oil' },
+      { label: 'Light sources / laser lines', value: '488 nm, 561 nm' },
+      { label: 'Instrument', value: 'Scope A' },
+    ],
+  });
+});
+
+test('acquisition: AFM keeps the imaging mode and drops a stale objective', () => {
+  const [assay] = acquisitionDoc({
+    modality: 'AFM',
+    objective: '63x/1.4 oil',
+    smallestFeatureNm: 200,
+    settings: { probeMode: 'Tapping', lightSources: ['488 nm'], detectors: [], coating: '' },
+  }).assays;
+  assert.equal(assay.acquisition.familyLabel, 'Scanning probe microscopy');
+  assert.deepEqual(assay.acquisition.settings, [
+    { label: 'Imaging mode', value: 'Tapping' },
+    { label: 'Smallest feature', value: '200 nm' },
+  ]);
+});
+
+test('acquisition: no modality gives an empty family and only askable settings', () => {
+  const [assay] = acquisitionDoc({ instrument: 'Scope A', objective: '63x/1.4 oil' }).assays;
+  assert.deepEqual(assay.acquisition, {
+    modality: '',
+    familyLabel: '',
+    settings: [{ label: 'Instrument', value: 'Scope A' }],
+  });
+});
+
+test('acquisition: Markdown shows family and bullets under the Modality line, one line per value', () => {
+  const md = renderMarkdown(acquisitionDoc({ ...CONFOCAL_ACQUISITION, instrument: 'A|B *c*\n## injected' }));
+  assert.ok(md.includes([
+    '**Modality:** confocal',
+    '',
+    '**Family:** Fluorescence light microscopy',
+    '',
+    '**Acquisition settings:**',
+    '- Objective: 63x/1.4 oil',
+    '- Light sources / laser lines: 488 nm, 561 nm',
+    '- Instrument: A|B *c* ## injected',
+  ].join('\n')), md);
+  assert.doesNotMatch(md, /^## injected/m);
+});
+
+test('acquisition: bench card shows family and settings', () => {
+  const card = renderBenchCard(acquisitionDoc(CONFOCAL_ACQUISITION).assays[0]);
+  assert.ok(card.includes([
+    '**Modality:** confocal',
+    '**Family:** Fluorescence light microscopy',
+    '**Acquisition settings:**',
+    '- Objective: 63x/1.4 oil',
+    '- Light sources / laser lines: 488 nm, 561 nm',
+    '- Instrument: Scope A',
+  ].join('\n')), card);
+});
+
+test('acquisition: the JSON export carries the family and settings', () => {
+  const parsed = JSON.parse(renderJson(acquisitionDoc(CONFOCAL_ACQUISITION)));
+  assert.equal(parsed.assays[0].acquisition.familyLabel, 'Fluorescence light microscopy');
+  assert.equal(parsed.assays[0].acquisition.settings.length, 3);
+});
+
+test('acquisition: a blank study has no empty headings in either text export', () => {
+  const doc = buildStudyDocument(emptyExperiment(), realKb(), NAMING_CONFIG, BASE_TEMPLATE);
+  assert.deepEqual(doc.assays[0].acquisition, { modality: '', familyLabel: '', settings: [] });
+  for (const text of [renderMarkdown(doc), renderBenchCard(doc.assays[0])]) {
+    assert.doesNotMatch(text, /Acquisition settings|\*\*Family:\*\*/);
+  }
+});
+
+test('acquisition: malformed values never throw and are left out', () => {
+  for (const bad of [
+    'nope',
+    null,
+    { modality: 42, settings: 'x', instrument: { a: 1 }, smallestFeatureNm: Number.NaN },
+    { modality: 'SEM', settings: { acceleratingVoltage: {}, electronDetectors: [null, {}, '  '], coating: '   ' } },
+  ]) {
+    let doc;
+    assert.doesNotThrow(() => { doc = acquisitionDoc(bad); });
+    assert.deepEqual(doc.assays[0].acquisition.settings, []);
+  }
+  assert.doesNotThrow(() => buildStudyDocument(acquisitionStudy(CONFOCAL_ACQUISITION), {}, NAMING_CONFIG, BASE_TEMPLATE));
+});
+
+// --- Study context in the model and in Markdown (task O4) -------------------
+
+function studyWithContext(narrative = 'We compare drought and irrigated plants.') {
+  const study = emptyExperiment();
+  study.studyContext = { system: 'HeLa cells', experimentalUnit: 'one culture dish', comparisonMode: 'groups' };
+  study.narrative = { ...study.narrative, text: `  ${narrative}\n` };
+  return study;
+}
+
+const buildDoc = (study) => buildStudyDocument(study, realKb(), NAMING_CONFIG, BASE_TEMPLATE);
+
+test('study carries system, experimental unit, comparison and narrative', () => {
+  const { study } = buildDoc(studyWithContext());
+  assert.equal(study.system, 'HeLa cells');
+  assert.equal(study.experimentalUnit, 'one culture dish');
+  assert.equal(study.comparisonMode, 'groups');
+  assert.equal(study.comparisonLabel, 'Compares groups or treatments');
+  assert.equal(study.narrative, 'We compare drought and irrigated plants.');
+});
+
+test('study context fields are empty strings on a blank or malformed study', () => {
+  const blank = buildDoc(emptyExperiment()).study;
+  assert.deepEqual(
+    [blank.system, blank.experimentalUnit, blank.comparisonMode, blank.comparisonLabel, blank.narrative],
+    ['', '', 'not-decided', '', '']
+  );
+  for (const bad of [undefined, {}, { studyContext: 'x', narrative: 7 }, { studyContext: { system: 3, comparisonMode: 'toString' }, narrative: { text: [] } }]) {
+    const { study } = buildDoc(bad);
+    assert.deepEqual([study.system, study.experimentalUnit, study.comparisonLabel, study.narrative], ['', '', '', '']);
+  }
+});
+
+test('renderMarkdown prints the study context only when it is filled in', () => {
+  const markdown = renderMarkdown(buildDoc(studyWithContext()));
+  assert.match(markdown, /^\*\*System or material:\*\* HeLa cells$/m);
+  assert.match(markdown, /^\*\*Experimental unit:\*\* one culture dish$/m);
+  assert.match(markdown, /^\*\*Comparison:\*\* Compares groups or treatments$/m);
+  assert.match(markdown, /^## Research brief\n\nWe compare drought and irrigated plants\.$/m);
+  const blank = renderMarkdown(buildDoc(emptyExperiment()));
+  assert.doesNotMatch(blank, /System or material|Experimental unit:|Comparison:|Research brief\n/);
+});
+
+test('a narrative cannot inject headings, table rows, fences or HTML into the Markdown', () => {
+  const narrative = [
+    '# heading',
+    '- ## in a list',
+    '| a | b |',
+    '|---|---|',
+    'setext',
+    '---',
+    '    ```',
+    '<h1>html</h1>',
+    'sample #3 at < 5 um',
+  ].join('\n');
+  const markdown = renderMarkdown(buildDoc(studyWithContext(narrative)));
+  const section = markdown.split('## Research brief\n\n')[1].split('\n\n## Study diagram')[0];
+  assert.equal(section, [
+    '\\# heading',
+    '- \\## in a list',
+    '\\| a \\| b \\|',
+    '\\|---\\|---\\|',
+    'setext',
+    '\\---',
+    '\\```',
+    '\\<h1>html\\</h1>',
+    'sample #3 at < 5 um',
+  ].join('\n'));
+});
+
+test('renderJson includes the study context fields', () => {
+  const json = JSON.parse(renderJson(buildDoc(studyWithContext())));
+  assert.equal(json.study.experimentalUnit, 'one culture dish');
+  assert.equal(json.study.system, 'HeLa cells');
+  assert.equal(json.study.comparisonLabel, 'Compares groups or treatments');
+  assert.equal(json.study.narrative, 'We compare drought and irrigated plants.');
 });

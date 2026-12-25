@@ -18,6 +18,8 @@ import { renderCsv } from '../src/engine/render/csv.js';
 import { renderMarkdown } from '../src/engine/render/markdown.js';
 import { renderJson } from '../src/engine/render/json.js';
 import { finalizeFields, renderName } from '../src/engine/naming.js';
+import { namingConfigForView } from '../src/engine/namingConfig.js';
+import { DEFAULT_PROFILE, validateFields } from '../src/engine/validation.js';
 
 // Mirrors ui/steps/naming.js's BASE_TEMPLATE, same reason planConfig() below
 // mirrors NAMING_CONFIG as a local literal rather than an import.
@@ -410,4 +412,118 @@ test('R4-02: a full study document (issue text/exports) with an undated measurem
   }
   assert.ok(csv.includes(filename), 'CSV manifest carries the same UNKNOWN-dated filename');
   assert.ok(markdown.includes(filename), 'Markdown export carries the same UNKNOWN-dated filename');
+});
+
+// --- technique-dependent filename tokens -----------------------------------
+
+function techniqueView(modality, fields = {}, objective = '') {
+  return experimentWith({ fields, acquisition: { modality, objective } });
+}
+
+test('namingConfigForView: fluorescence returns the base config itself', () => {
+  const view = techniqueView('confocal');
+  assert.equal(namingConfigForView(view, NAMING_CONFIG), NAMING_CONFIG);
+  assert.equal(namingConfigForView(view), NAMING_CONFIG);
+});
+
+test('namingConfigForView: labels/magnification become optional per family, without mutating the base', () => {
+  const base = Object.freeze({
+    ...NAMING_CONFIG,
+    defaults: Object.freeze({ ...NAMING_CONFIG.defaults }),
+    optionalFields: Object.freeze([...NAMING_CONFIG.optionalFields]),
+  });
+  for (const modality of ['AFM', 'SEM', 'Raman', 'my own method', '']) {
+    const config = namingConfigForView(techniqueView(modality), base);
+    for (const field of ['markers', 'magnification']) {
+      assert.ok(!(field in config.defaults), `${modality}: ${field} has no default`);
+      assert.ok(config.optionalFields.includes(field), `${modality}: ${field} optional`);
+    }
+  }
+  const labelFree = namingConfigForView(techniqueView('brightfield'), base);
+  assert.ok(labelFree.optionalFields.includes('markers'));
+  assert.ok(!labelFree.optionalFields.includes('magnification'));
+  assert.equal(labelFree.defaults.magnification, 'UNKNOWN');
+  assert.equal(base.defaults.markers, 'UNKNOWN');
+  assert.equal(base.optionalFields.length, 4);
+});
+
+test('planFilenames: a blank AFM name has three UNKNOWN placeholders and no doubled separator', () => {
+  const view = techniqueView('AFM');
+  const [entry] = planFilenames(view, namingConfigForView(view, NAMING_CONFIG));
+  assert.equal(entry.filename, 'UNKNOWN_AFM_UNKNOWN_UNKNOWN.tif');
+  const typed = techniqueView('AFM', { markers: 'gold' });
+  const [withMarker] = planFilenames(typed, namingConfigForView(typed, NAMING_CONFIG));
+  assert.equal(withMarker.filename, 'UNKNOWN_AFM_UNKNOWN_GOLD_UNKNOWN.tif');
+});
+
+test('effectiveNamingFields: magnification comes from the objective or the normalised typed value', () => {
+  const effective = (magnification, objective = '') =>
+    effectiveNamingFields(techniqueView('confocal', { magnification }, objective)).magnification;
+  assert.equal(effective('', '63x/1.4 oil'), 'X63');
+  assert.equal(effective('40x', '63x'), 'X40');
+  assert.equal(effective('X100', '63x'), 'X100');
+  assert.equal(effective('abc', '63x'), 'abc');
+  const bad = validateFields({ magnification: 'ABC' }, DEFAULT_PROFILE);
+  assert.equal(bad.length, 1);
+});
+
+test('effectiveNamingFields: an objective left over from an earlier technique never names the file', () => {
+  const effective = (modality, objective) =>
+    effectiveNamingFields(techniqueView(modality, {}, objective)).magnification;
+  // Families that ask for an objective use it.
+  assert.equal(effective('confocal', '10x'), 'X10');
+  assert.equal(effective('brightfield', '20x'), 'X20');
+  assert.equal(effective('Raman', '50x'), 'X50');
+  // Families that do not ask for one ignore a saved value (the measurement
+  // was switched from a light technique), and so does "no modality chosen".
+  for (const modality of ['AFM', 'SEM', 'my own method', '']) {
+    assert.equal(effective(modality, '10x'), undefined, modality || 'no modality');
+  }
+  // A magnification typed for such a technique is still normalised.
+  assert.equal(effectiveNamingFields(techniqueView('SEM', { magnification: '20000x' }, '10x')).magnification, 'X20000');
+});
+
+test('validateFields: widened magnification format, and the placeholder is never invalid', () => {
+  const issues = (magnification) => validateFields({ magnification }, DEFAULT_PROFILE);
+  for (const ok of ['X5', 'X63', 'X2P5', 'X20000', 'UNKNOWN']) assert.deepEqual(issues(ok), [], ok);
+  for (const bad of ['X', 'X1234567', '63X']) assert.equal(issues(bad).length, 1, bad);
+});
+
+test('studyNameIssues uses each measurement\'s own naming config', () => {
+  const experiment = studyWithAssays([{ date: '2026-01-01' }, { date: '2026-01-01' }]);
+  for (const assay of experiment.assays) assay.acquisition.modality = 'AFM';
+  const [issue] = studyNameIssues(experiment, NAMING_CONFIG, REAL_BASE_TEMPLATE);
+  assert.ok(issue.message.includes("'2026-01-01_AFM_UNKNOWN'"), issue.message);
+});
+
+// --- O5: decimal point dropped from a factor level ---
+
+function decimalPlanExperiment(levels, factorName = 'dose') {
+  return {
+    naming: { fields: { date: '2026-01-02', modality: 'confocal', magnification: '2.5x' } },
+    design: { groups: [], factors: [{ name: factorName, levels }] },
+  };
+}
+
+test('planFilenames attaches the decimal-point warning to exactly the rows whose level has one', () => {
+  const rows = planFilenames(decimalPlanExperiment(['0.5 uM', '500 nM', '1,5 uM', '0p5 uM']), planConfig());
+  const warned = rows.map((entry) => entry.issues.filter((i) => i.message.includes('decimal point')).length);
+  assert.deepEqual(warned, [1, 0, 1, 0]);
+  assert.equal(rows[0].issues[0].field, 'dose');
+  // The message quotes the segment actually written (spaces dropped).
+  assert.ok(rows[0].filename.includes('_05UM_'), rows[0].filename);
+  assert.ok(rows[0].issues[0].message.includes("filename segment '05UM'"), rows[0].issues[0].message);
+});
+
+test('under an id scheme the decimal warning quotes the underscored segment that is written', () => {
+  const experiment = decimalPlanExperiment(['0.5 uM']);
+  experiment.design.idScheme = '{dose}';
+  const [row] = planFilenames(experiment, planConfig());
+  assert.ok(row.filename.includes('_05_UM_'), row.filename);
+  assert.ok(row.issues[0].message.includes("filename segment '05_UM'"), row.issues[0].message);
+});
+
+test('a design factor named like an exempt template field is still checked', () => {
+  const rows = planFilenames(decimalPlanExperiment(['1.5'], 'magnification'), planConfig());
+  assert.deepEqual(rows[0].issues.map((i) => i.field), ['magnification']);
 });

@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { buildLadder, loadStages, selectStageNotes } from '../src/engine/stages.js';
 import { emptyExperiment } from '../src/core/schema.js';
 
@@ -233,4 +234,25 @@ test('every committed stage rule fires on at least one experiment (the never-fir
       });
     assert.ok(fired, `stage rule '${rule.id}' never fired for any candidate modality or readout`);
   }
+});
+
+test('the real stage backbone is technique-neutral: no light-microscopy-specific wording', () => {
+  const { stages, issues } = loadStages(stagesRaw);
+  assert.deepEqual(issues, []);
+  assert.deepEqual(
+    stages.map((s) => s.id),
+    ['idea', 'pilot', 'validate-controls', 'acquisition-settings', 'advanced-modality']
+  );
+  // STED is matched as a whole word: a bare substring also hits "listed".
+  const banned = [/pinhole/i, /laser power/i, /\bSTED\b/i, /isotype/i, /heat-killed/i, /n=1-2/i, /pilot's own variance/i, /microscope/i];
+  for (const stage of stages) {
+    for (const pattern of banned) {
+      assert.doesNotMatch(`${stage.title} ${stage.body}`, pattern, `stage '${stage.id}'`);
+    }
+  }
+});
+
+test('the real stage rules are unchanged by the neutral rewording of the backbone', () => {
+  const digest = createHash('sha256').update(JSON.stringify(stagesRaw.rules)).digest('hex');
+  assert.equal(digest, 'da188e2caf5126ff36f47614fa3f54620c096e55933be616896d7d271905ba0d');
 });

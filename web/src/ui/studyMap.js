@@ -7,6 +7,9 @@ import { assayById, groupSeedLevels, scopeWrite, seedAssayGroups } from '../core
 import { shortId } from '../core/ids.js';
 import { editTagFor } from '../core/provenance.js';
 import { buildExperimentMap } from '../engine/experimentMap.js';
+import { COMPARISON_MODE_LABELS } from '../engine/studydoc.js';
+import { canonicalListValue, questionOptionGroups, rememberCustomOptions } from './optionListWiring.js';
+import { writeReadoutCanonicalIfNeeded } from './steps/describe.js';
 
 const ORIENTATION_QUESTIONS = Object.freeze([
   Object.freeze({ id: 'research-question', skipIds: ['research-question', 'researchQuestion'] }),
@@ -15,6 +18,11 @@ const ORIENTATION_QUESTIONS = Object.freeze([
   Object.freeze({ id: 'measurement', skipIds: [] }),
   Object.freeze({ id: 'experimental-unit', skipIds: ['experimental-unit', 'studyContext.experimentalUnit'] }),
 ]);
+
+// The Research brief's readout question, shaped for the shared list and
+// canonical-id helpers: both screens edit the same `readoutText`.
+const STUDY_MAP_READOUT_QUESTION = Object.freeze({ id: 'readout', optionList: 'readout', allowOther: true, type: 'choice' });
+const STUDY_MAP_READOUT_LIST_ID = 'study-map-readout-options';
 
 const COMPARISON_MODE_PROMPT = 'Will you compare groups or conditions, or is this an observational study?';
 
@@ -81,8 +89,11 @@ function nextUnusedId(experiment) {
  * own, so typing into an editable summary cannot rebuild an input and lose
  * its caret. Its owner calls `refresh()` whenever an external store change
  * needs to be reflected.
+ *
+ * `optionLists` and `readouts` are the knowledge pack's pick-lists and readout
+ * vocabulary, used by the readout inputs.
  */
-export function createStudyMap({ store, router, getMap, document: suppliedDocument } = {}) {
+export function createStudyMap({ store, router, getMap, optionLists, readouts, document: suppliedDocument } = {}) {
   if (!store || typeof store.get !== 'function' || typeof store.setPath !== 'function' || typeof store.patch !== 'function') {
     throw new Error('createStudyMap requires a store with get(), setPath(), and patch().');
   }
@@ -96,6 +107,7 @@ export function createStudyMap({ store, router, getMap, document: suppliedDocume
   element.setAttribute('aria-label', 'Study map');
   let intakeStep = null;
   let destroyed = false;
+  let readoutList = null;
 
   function mapForCurrentStudy() {
     const study = store.get();
@@ -112,6 +124,52 @@ export function createStudyMap({ store, router, getMap, document: suppliedDocume
 
   function write(path, value, slotKey = path) {
     return store.setPath(path, value, tagFor(slotKey), { slotKey });
+  }
+
+  function fillReadoutList() {
+    const groups = questionOptionGroups(STUDY_MAP_READOUT_QUESTION, { optionLists }, store.get()) || [];
+    readoutList.replaceChildren(...groups.flatMap((group) => group.options).map((item) => {
+      const option = doc.createElement('option');
+      option.value = item;
+      return option;
+    }));
+  }
+
+  // The list's own spelling for a committed readout, remembering a new one as
+  // the study's own item.
+  function commitReadoutItem(text) {
+    if (!optionLists) return text;
+    const kb = { optionLists };
+    const listed = canonicalListValue(STUDY_MAP_READOUT_QUESTION, text, kb, store.get());
+    rememberCustomOptions(store, STUDY_MAP_READOUT_QUESTION, listed, kb);
+    fillReadoutList();
+    return canonicalListValue(STUDY_MAP_READOUT_QUESTION, listed, kb, store.get());
+  }
+
+  // The canonical `readout` id follows the text, as on the Research brief.
+  function syncReadoutId(text, tag, assayId) {
+    if (!readouts) return;
+    writeReadoutCanonicalIfNeeded(store, STUDY_MAP_READOUT_QUESTION, text, tag, assayId, { readouts });
+  }
+
+  function writeReadoutText(text, assayId) {
+    const address = scopeWrite(store.get(), 'readoutText', assayId);
+    const tag = tagFor(address.slotKey);
+    if (!store.setPath(address.path, text, tag, { slotKey: address.slotKey })) return;
+    syncReadoutId(text, tag, assayId);
+  }
+
+  // Text is saved on every keystroke; the list is only updated on commit
+  // ('change'), so half-typed words never become items.
+  function bindReadoutInput(control, assayId) {
+    control.setAttribute('list', STUDY_MAP_READOUT_LIST_ID);
+    control.addEventListener('input', () => writeReadoutText(control.value, assayId));
+    control.addEventListener('change', () => {
+      const value = commitReadoutItem(control.value);
+      if (value === control.value) return;
+      control.value = value;
+      writeReadoutText(value, assayId);
+    });
   }
 
   function markSkipped(ids) {
@@ -193,10 +251,7 @@ export function createStudyMap({ store, router, getMap, document: suppliedDocume
     help.textContent = 'Examples: irrigated and dry plants; amended and unamended soil; coated and uncoated food films; or a descriptive survey of surface roughness.';
     fieldset.appendChild(help);
     const currentMode = map.comparison?.mode || 'not-decided';
-    for (const choice of [
-      ['groups', 'Compares groups or treatments'],
-      ['observational', 'Observational study'],
-    ]) {
+    for (const choice of Object.entries(COMPARISON_MODE_LABELS)) {
       const label = doc.createElement('label');
       label.className = 'question-answer';
       const radio = doc.createElement('input');
@@ -288,11 +343,8 @@ export function createStudyMap({ store, router, getMap, document: suppliedDocume
           value: studyMapText(assay.readoutText) || studyMapText(assay.readout),
           placeholder: 'e.g. root length and branching',
           help: 'Examples: plant root architecture; CO₂ flux from soil; oxygen permeability of a packaging film; roughness measured from microscope images.',
-          onInput: (value) => {
-            const address = scopeWrite(store.get(), 'readoutText', assay.id);
-            write(address.path, value, address.slotKey);
-          },
         });
+        bindReadoutInput(readout.control, assay.id);
         content.append(label.row, readout.row);
       } else {
         const notice = doc.createElement('p');
@@ -409,14 +461,13 @@ export function createStudyMap({ store, router, getMap, document: suppliedDocume
         placeholder: 'Short measurement name',
         onInput: (value) => write(labelAddress.path, value, labelAddress.slotKey),
       });
-      const readoutAddress = scopeWrite(store.get(), 'readoutText', assay.id);
       const readout = input(doc, {
         id: `study-map-measurement-${assay.id}-readout`,
         label: 'What will be measured or observed?',
         value: studyMapText(assay.readoutText) || studyMapText(assay.readout),
         placeholder: 'Intended observation',
-        onInput: (value) => write(readoutAddress.path, value, readoutAddress.slotKey),
       });
+      bindReadoutInput(readout.control, assay.id);
       card.append(label.row, readout.row);
       measurements.appendChild(card);
     });
@@ -438,12 +489,13 @@ export function createStudyMap({ store, router, getMap, document: suppliedDocume
       value: '',
       placeholder: 'e.g. roughness from microscope images',
     });
+    addReadout.control.setAttribute('list', STUDY_MAP_READOUT_LIST_ID);
     const addStatus = doc.createElement('p');
     addStatus.className = 'study-map-status';
     addStatus.setAttribute('aria-live', 'polite');
     const addButton = studyMapButton(doc, 'add-factor-button', 'Add measurement', () => {
       const label = addName.control.value.trim();
-      const readout = addReadout.control.value.trim();
+      let readout = addReadout.control.value.trim();
       if (!label || !readout) {
         addStatus.textContent = 'Enter both a measurement name and what it will observe.';
         return;
@@ -454,6 +506,9 @@ export function createStudyMap({ store, router, getMap, document: suppliedDocume
         addStatus.textContent = 'Could not create a unique measurement identifier. Please try again.';
         return;
       }
+      // Before the patch below: it re-renders the step, and the new list must
+      // already hold this item.
+      readout = commitReadoutItem(readout);
       const seeded = seedAssayGroups(groupSeedLevels(current), id);
       const provenance = current.provenance && typeof current.provenance === 'object' ? current.provenance : {};
       const slots = provenance.slots && typeof provenance.slots === 'object' ? provenance.slots : {};
@@ -474,6 +529,7 @@ export function createStudyMap({ store, router, getMap, document: suppliedDocume
           },
         },
       });
+      syncReadoutId(readout, 'user', id);
       refresh();
     });
     add.append(addHeading, addName.row, addReadout.row, addButton, addStatus);
@@ -522,6 +578,10 @@ export function createStudyMap({ store, router, getMap, document: suppliedDocume
     if (intakeStep === null) intakeStep = inferred;
     if (intakeStep !== null && intakeStep >= ORIENTATION_QUESTIONS.length) intakeStep = null;
     element.replaceChildren();
+    readoutList = doc.createElement('datalist');
+    readoutList.id = STUDY_MAP_READOUT_LIST_ID;
+    fillReadoutList();
+    element.appendChild(readoutList);
     appendTitleField(element);
     if (intakeStep === null) appendSummary(element, map);
     else appendIntake(element, map, intakeStep);

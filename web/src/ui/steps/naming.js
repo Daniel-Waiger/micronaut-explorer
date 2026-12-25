@@ -1,5 +1,5 @@
 import { finalizeFields } from '../../engine/naming.js';
-import { BASE_TEMPLATE, NAMING_CONFIG } from '../../engine/namingConfig.js';
+import { BASE_TEMPLATE, namingConfigForView } from '../../engine/namingConfig.js';
 import { DEFAULT_PROFILE, validateFields, validateTargetPath } from '../../engine/validation.js';
 import { editTagFor } from '../../core/provenance.js';
 import { formatReplicateToken, physicalSampleCount } from '../../engine/conditions.js';
@@ -41,13 +41,13 @@ const FIELD_DEFS = [
     key: 'date',
     label: 'Date',
     type: 'date',
-    hint: 'The date you acquired these images. Keeps your files sorted in the order you took them.',
+    hint: 'The date you acquire this data. Keeps your files sorted in the order you took them.',
   },
   {
     key: 'modality',
     label: 'Modality',
     placeholder: 'e.g. CONFOCAL',
-    hint: 'The type of microscope or imaging method you used -- for example confocal, widefield, or STED.',
+    hint: 'The technique used for this measurement, for example confocal, SEM or AFM.',
   },
   {
     key: 'exptype',
@@ -57,21 +57,21 @@ const FIELD_DEFS = [
   },
   {
     key: 'markers',
-    label: 'Markers',
-    placeholder: 'e.g. GFP-DAPI',
-    hint: 'The stains, dyes, or fluorescent proteins you imaged, like DAPI or GFP. For SEM/TEM with no fluorescence, use this for your contrast agent instead (like uranyl acetate).',
+    label: 'Labels / contrast',
+    placeholder: 'e.g. GFP-DAPI or NONE',
+    hint: 'Dyes, fluorescent proteins, stains, coatings or contrast agents. Leave blank, or type NONE, for label-free work.',
   },
   {
     key: 'magnification',
     label: 'Magnification',
-    placeholder: 'e.g. X90',
-    hint: 'The zoom level or objective you used, like 40x or 100x.',
+    placeholder: 'e.g. X63',
+    hint: 'The magnification, written as X and the number, like X40 or X20000. Filled in from the objective when one is chosen.',
   },
   {
     key: 'sample',
     label: 'Sample',
-    placeholder: 'e.g. ABC01',
-    hint: 'A unique ID for this specimen or animal, so two files from the same experiment never get mixed up.',
+    placeholder: 'e.g. M01',
+    hint: 'A unique ID for this specimen, animal or sample, so two files from the same experiment never get mixed up.',
   },
   {
     key: 'biorep',
@@ -161,6 +161,7 @@ export function createNamingStep(kb) {
     // value the user already gave elsewhere (modality, collected by the
     // interview as acquisition.modality) shows up in the box it feeds rather
     // than leaving the box blank while the filename below quietly uses it.
+    // Magnification likewise shows the value derived from the chosen objective.
     // assayView() hoists the active assay's slices flat, exactly the shape
     // effectiveNamingFields (an engine function that must never learn
     // assays exist) already expects.
@@ -294,7 +295,7 @@ export function createNamingStep(kb) {
 
     // --- Schedule (zen-planner Phase 1's timing interview + .ics export) --
     // A short interview (phase 'timing') asking the user's own ETA per
-    // bench/microscope task, then a one-click .ics download built from
+    // bench/instrument task, then a one-click .ics download built from
     // those answers -- the file:// / offline path; a future Google
     // Calendar sync (deferred) would build from the identical
     // buildIcsSchedule() events. Lives here (Naming/Outputs), not on
@@ -308,7 +309,7 @@ export function createNamingStep(kb) {
     const scheduleHint = document.createElement('p');
     scheduleHint.className = 'proposals-empty supporting-description';
     scheduleHint.textContent =
-      'Roughly how long each bench/microscope task takes for you -- used to build a downloadable schedule, scaled to the planned sample count above. Enter hours and minutes; leave blank to skip.';
+      'Roughly how long each bench/instrument task takes for you -- used to build a downloadable schedule, scaled to the planned sample count above. Enter hours and minutes; leave blank to skip.';
     main.appendChild(scheduleHint);
 
     // Same name-builder field grid as the Microscopy step (ui/fieldInterview.js):
@@ -346,7 +347,7 @@ export function createNamingStep(kb) {
       // count (technical axis excluded). Mounting a slide is a physical-
       // sample operation, so it must scale by the latter, not the former --
       // see engine/conditions.js's physicalSampleCount doc comment.
-      const acquisitionRunCount = planFilenames(view, NAMING_CONFIG).length;
+      const acquisitionRunCount = planFilenames(view, namingConfigForView(view)).length;
       const sampleCount = physicalSampleCount(view.design);
       const activeAssay = assayById(store.get(), assayId);
       const events = buildIcsSchedule({
@@ -442,8 +443,11 @@ export function createNamingStep(kb) {
 
     function update() {
       const view = currentExperimentView();
-      const rawFields = currentRawFields();
-      lastPlanned = planFilenames(view, NAMING_CONFIG);
+      // What the filenames below are actually built from: the boxes plus the
+      // read-time fills (modality, magnification) planFilenames applies.
+      const usedFields = effectiveNamingFields(view);
+      const config = namingConfigForView(view);
+      lastPlanned = planFilenames(view, config);
       advicePanel.update(view);
 
       // Distinct group labels actually embedded in the planned filenames --
@@ -476,7 +480,7 @@ export function createNamingStep(kb) {
       // produces them. This legend makes it clear that they were generated
       // for preview rather than supplied by the researcher.
       const generatedPlaceholders = FIELD_DEFS.filter(
-        (field) => Object.prototype.hasOwnProperty.call(NAMING_CONFIG.defaults, field.key) && !rawFields[field.key]
+        (field) => Object.prototype.hasOwnProperty.call(config.defaults, field.key) && !usedFields[field.key]
       );
       placeholderStatus.textContent = '';
       if (generatedPlaceholders.length === 0) {
@@ -489,7 +493,7 @@ export function createNamingStep(kb) {
         for (const field of generatedPlaceholders) {
           const item = document.createElement('li');
           const value = document.createElement('mark');
-          value.textContent = NAMING_CONFIG.defaults[field.key];
+          value.textContent = config.defaults[field.key];
           item.appendChild(value);
           item.append(` is a generated placeholder for ${field.label}.`);
           list.appendChild(item);
@@ -501,7 +505,7 @@ export function createNamingStep(kb) {
       // path-length check runs per PLANNED NAME, deduped: with a design, the
       // longest row is the one that actually risks exceeding MAX_PATH, and N
       // equally-long rows should not produce N copies of one warning.
-      const finalized = finalizeFields('experiment.tif', rawFields, NAMING_CONFIG);
+      const finalized = finalizeFields('experiment.tif', usedFields, config);
       const issues = validateFields(finalized, DEFAULT_PROFILE);
       const pathMessages = new Set();
       for (const name of currentFilenames()) {

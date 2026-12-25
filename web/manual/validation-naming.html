@@ -30,7 +30,7 @@
           <li>Understand the filename template and which parts of it are required versus optional</li>
           <li>Fill in the naming fields on a measurement's <strong>Data plan</strong> section</li>
           <li>Read the difference between an error and a warning in the issues list</li>
-          <li>Fix the most common naming complaints: an invalid sample ID, magnification, notes, or an unrecognized marker</li>
+          <li>Fix the most common naming complaints: an invalid sample ID, magnification, notes, or an unrecognized label</li>
           <li>Know what happens automatically when a name would collide with a reserved Windows filename, or run too long</li>
           <li>Understand what "configuration" means here — a fixed set of rules every study currently uses, not a per-lab settings screen</li>
         </ul>
@@ -38,7 +38,7 @@
 
       <section>
         <figure class="shot">
-          <img src="images/09-measurement-dataplan.png" alt="The Data plan section, showing the naming fields (date, modality, experiment type, markers, magnification, group, sample), the four planned filenames generated from them, and a note listing UNKNOWN as a generated placeholder." loading="lazy"
+          <img src="images/09-measurement-dataplan.png" alt="The Data plan section, showing the naming fields (date, modality, experiment type, labels / contrast, magnification, group, sample), the four planned filenames generated from them, and a note listing UNKNOWN as a generated placeholder." loading="lazy"
                onerror="this.closest('.shot').classList.add('pending')">
           <div class="ph">Snapshot pending — the Data plan section with its naming fields and generated filename preview.</div>
           <figcaption>The <strong>Data plan</strong> section: the fields on top, the filenames they produce underneath, and an explicit note naming every placeholder still standing in for a value you haven't supplied.</figcaption>
@@ -53,10 +53,11 @@
             </tbody>
           </table>
         </div>
-        <p>The first five tokens — date, modality, experiment type, markers, and magnification — are the part every file from this measurement shares, sometimes called the <strong>base name</strong>. The remaining tokens are what tells two files from the <em>same</em> measurement apart: which group, which sample, which biological or technical replicate, and any free-text notes.</p>
+        <p>The first five tokens — date, modality, experiment type, markers (the labels / contrast), and magnification — are the part every file from this measurement shares, sometimes called the <strong>base name</strong>. The remaining tokens are what tells two files from the <em>same</em> measurement apart: which group, which sample, which biological or technical replicate, and any free-text notes.</p>
         <ul>
-          <li><strong>group</strong>, <strong>biorep</strong>, <strong>techrep</strong>, and <strong>notes</strong> are optional. If your design has no groups, or your modality doesn't use technical replicates (common for SEM/TEM or Raman), that token is simply dropped from the name — you never get a placeholder sitting in for something you don't have.</li>
-          <li>Every other token is required. Until you fill it in, the filename preview shows a clearly generated placeholder (like <code>UNKNOWN</code> for modality, experiment type, markers, or magnification, or <code>UNKNOWN</code> for a date you have not set yet) so you can still see the shape of the name — see <a href="#reading-the-preview">Reading the preview</a> below.</li>
+          <li><strong>group</strong>, <strong>biorep</strong>, <strong>techrep</strong>, and <strong>notes</strong> are optional. If your design has no groups or no technical replicates, that token is simply dropped from the name — you never get a placeholder sitting in for something you don't have.</li>
+          <li><strong>markers</strong> (labels / contrast) and <strong>magnification</strong> are required only where they apply. Fluorescence needs both. Label-free light microscopy needs magnification but not labels. Every other family, and a measurement with no modality yet, needs neither. A value you do type is always used.</li>
+          <li>Date, modality, experiment type and sample are always required. Until you fill in a required token, the preview shows the placeholder <code>UNKNOWN</code> so you can still see the shape of the name — see <a href="#reading-the-preview">Reading the preview</a> below.</li>
         </ul>
         <div class="callout tip"><p><strong>💡 Tip.</strong> The <strong>Group</strong> box on Data plan is read-only. Groups are typed in exactly one place — the measurement's <a href="conditions-controls.html">Samples &amp; design</a> section — and Data plan just shows what that section already decided, so the group in a planned filename can never disagree with the group you actually set up.</p></div>
       </section>
@@ -69,10 +70,10 @@
             <thead><tr><th>Field</th><th>What it means</th></tr></thead>
             <tbody>
               <tr><td><strong>Date</strong></td><td>The date you acquired the images. Starts pre-filled with today's date until a real acquisition date is entered.</td></tr>
-              <tr><td><strong>Modality</strong></td><td>The type of microscope or imaging method — confocal, widefield, STED, and so on.</td></tr>
+              <tr><td><strong>Modality</strong></td><td>The technique used, for example confocal, SEM or AFM.</td></tr>
               <tr><td><strong>Experiment type</strong></td><td>A short label for what kind of experiment this is, so related files group together (e.g. "CT" for a control).</td></tr>
-              <tr><td><strong>Markers</strong></td><td>Stains, dyes, or fluorescent proteins imaged — or, for SEM/TEM with no fluorescence, your contrast agent (e.g. uranyl acetate) instead.</td></tr>
-              <tr><td><strong>Magnification</strong></td><td>The zoom level or objective used, like 40x or 100x.</td></tr>
+              <tr><td><strong>Labels / contrast</strong></td><td>Dyes, fluorescent proteins, stains, coatings or contrast agents. Leave blank, or type <code>NONE</code>, for label-free work.</td></tr>
+              <tr><td><strong>Magnification</strong></td><td>X and the number, like <code>X40</code> or <code>X20000</code>. Filled in from the chosen objective, for modalities that have one (<code>63x/1.4 oil</code> gives <code>X63</code>); a typed value is rewritten the same way (<code>2.5x</code> gives <code>X2P5</code>).</td></tr>
               <tr><td><strong>Sample</strong></td><td>A unique ID for this specimen or animal, so two files never get mixed up.</td></tr>
               <tr><td><strong>Biological replicate #</strong> / <strong>Technical replicate #</strong></td><td>Which repeat this is — a different animal/dish/sample (biological), or a repeat measurement of the same one (technical). Leave blank if it doesn't apply.</td></tr>
               <tr><td><strong>Notes</strong></td><td>Anything else worth remembering about this specific file. Optional.</td></tr>
@@ -100,26 +101,26 @@
           <table>
             <thead><tr><th>Field</th><th>Rule</th><th>Example that passes</th></tr></thead>
             <tbody>
-              <tr><td>Sample</td><td>Three letters followed by two digits</td><td><code>ABC01</code>, <code>XYZ12</code></td></tr>
-              <tr><td>Magnification</td><td>The letter X followed by 2–3 digits</td><td><code>X40</code>, <code>X100</code></td></tr>
+              <tr><td>Sample</td><td>Any ID your lab uses. Letters, digits and hyphens are kept; spaces become underscores and other characters are dropped from the filename</td><td><code>M01</code>, <code>Mouse12</code>, <code>KO-3</code></td></tr>
+              <tr><td>Magnification</td><td>The letter X followed by the number (1–6 digits; a decimal point is written as P). A typed <code>63x</code> is read as <code>X63</code></td><td><code>X5</code>, <code>X63</code>, <code>X2P5</code>, <code>X20000</code></td></tr>
               <tr><td>Notes</td><td>Letters, numbers, underscores and hyphens only — no spaces</td><td><code>rescan-1</code></td></tr>
               <tr><td>Experiment type</td><td>Unrestricted by default — any value is accepted</td><td>—</td></tr>
-              <tr><td>Markers</td><td>Unrestricted by default; an unrecognized marker is a warning, not an error, when a list of approved markers exists</td><td>—</td></tr>
+              <tr><td>Labels / contrast</td><td>Unrestricted by default; an unrecognized label is a warning, not an error, when a list of approved labels exists</td><td>—</td></tr>
             </tbody>
           </table>
         </div>
-        <p>Because the experiment-type and marker allow-lists are empty by default, nothing in either field is currently rejected on those grounds — Micronaut ships unrestricted and only enforces the sample, magnification, and notes <em>shapes</em> above. The one exception: the naming template's own default placeholder (<code>UNKNOWN</code>, for example) is never flagged as invalid — only a value you actually typed is checked.</p>
-        <div class="callout warn"><p><strong>⚠️ Careful.</strong> An unknown marker is <em>flagged</em>, not <em>blocked</em> — it's a warning you can act on or ignore, not a wall stopping you from typing what you actually used.</p></div>
+        <p>Because the experiment-type and label allow-lists are empty by default, nothing in either field is currently rejected on those grounds — Micronaut ships unrestricted and only enforces the magnification and notes <em>shapes</em> above. The one exception: the naming template's own default placeholder (<code>UNKNOWN</code>, for example) is never flagged as invalid — only a value you actually typed is checked.</p>
+        <div class="callout warn"><p><strong>⚠️ Careful.</strong> An unknown label is <em>flagged</em>, not <em>blocked</em> — it's a warning you can act on or ignore, not a wall stopping you from typing what you actually used.</p></div>
       </section>
 
       <section>
         <h2 id="reading-issues">Reading the issues list</h2>
         <p>Below the planned-name list, an issues list shows anything the rules above caught — one line per issue, in the form <code>field: message</code>. Each message is written in plain terms first (what a valid value looks like) with the technical pattern only mentioned afterward for reference. Two severities appear:</p>
         <ul>
-          <li><strong>Error</strong> — a value you typed doesn't match the expected shape (an invalid sample ID, magnification, or notes value). This blocks the study from being marked "ready" on Review.</li>
-          <li><strong>Warning</strong> — something worth a second look but not necessarily wrong: an unrecognized marker, or a filename that would make the full path too long for classic Windows path limits (260 characters). Warnings never block anything on their own — a long path may still work fine (a modern long-path setting, a non-Windows filesystem, WSL), so Micronaut surfaces the risk rather than silently truncating your filename.</li>
+          <li><strong>Error</strong> — a value you typed doesn't match the expected shape (an invalid magnification or notes value, or a sample ID with nothing usable in a filename). This blocks the study from being marked "ready" on Review.</li>
+          <li><strong>Warning</strong> — something worth a second look but not necessarily wrong: an unrecognized label, a decimal point lost in a label (<code>0.5 uM</code> becomes <code>05UM</code>, which reads as 5; write <code>0p5</code> or <code>500nM</code>), or a filename that would make the full path too long for classic Windows path limits (260 characters). Warnings never block anything on their own — a long path may still work fine (a modern long-path setting, a non-Windows filesystem, WSL), so Micronaut surfaces the risk rather than silently truncating your filename.</li>
         </ul>
-        <div class="callout try"><p><strong>🧪 Try it.</strong> Type <code>ab1</code> into the Sample box on any measurement's Data plan. You'll see an error explaining the expected shape (three letters, two digits) rather than a bare regular expression. Fix it to something like <code>ABC01</code> and watch the issue disappear immediately.</p></div>
+        <div class="callout try"><p><strong>🧪 Try it.</strong> Type <code>high power</code> into the Magnification box on any measurement's Data plan. You'll see an error explaining the expected shape (the letter X followed by the number) rather than a bare regular expression. Fix it to something like <code>X63</code> and watch the issue disappear.</p></div>
       </section>
 
       <section>
@@ -134,7 +135,7 @@
       <section class="quiz">
         <h2 id="self-check">Check yourself</h2>
         <details class="quiz-q"><summary>You leave Biological replicate # and Technical replicate # blank on a SEM measurement that has no technical replicates. Does the filename get a placeholder for them?</summary><p>No — biorep, techrep, group, and notes are optional tokens. An unanswered optional field is simply dropped from the filename, not padded with a placeholder.</p></details>
-        <details class="quiz-q"><summary>You type a marker that isn't on any approved list. Does this stop you from planning your filenames?</summary><p>No. Unless a lab-specific approved-marker list exists (Micronaut ships with none by default), the marker is accepted outright; even when a list does exist, an unrecognized marker is a warning by default, not a blocking error.</p></details>
+        <details class="quiz-q"><summary>You type a label that isn't on any approved list. Does this stop you from planning your filenames?</summary><p>No. Unless a lab-specific approved list exists (Micronaut ships with none by default), the label is accepted outright; even when a list does exist, an unrecognized label is a warning by default, not a blocking error.</p></details>
         <details class="quiz-q"><summary>Your planned filename would produce the stem "COM1". What happens?</summary><p>Micronaut automatically repairs it to "COM1_FILE" so the file can actually be created on Windows — you don't need to notice or fix this yourself.</p></details>
       </section>
 

@@ -2,6 +2,7 @@
 // session opens with. Every populated field must be WEAK ('kb-default')
 // tagged, never STRONG, so a real user edit always wins.
 
+import { normalizeCustomOptions } from '../src/core/customOptions.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createDefaultStudy } from '../src/core/defaultStudy.js';
@@ -244,4 +245,11 @@ test('every assay is seeded with a recognized readout, so the example study is n
     );
     assert.equal(study.provenance.slots[`assay:${assay.id}.readout`].tag, 'kb-default');
   }
+});
+
+test('the example study carries its four readouts as study-level custom readout items', () => {
+  const study = createDefaultStudy();
+  const labels = ['Bacterial viability', 'Macrophage cytoskeleton', 'Intracellular ROS', 'Scratch / migration'];
+  assert.deepEqual(study.customOptions, { readout: labels });
+  assert.deepEqual(normalizeCustomOptions(study.customOptions), study.customOptions);
 });

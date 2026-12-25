@@ -46,13 +46,14 @@ function summarizeDesign(design) {
   }
   if (d.biologicalReplicates) parts.push(`${d.biologicalReplicates} bio`);
   if (d.technicalReplicates) parts.push(`${d.technicalReplicates} tech`);
+  if (d.replicatesNotApplicable) parts.push('reps not applicable');
   return parts.length > 0 ? parts.join(', ') : 'no axes set yet';
 }
 
 function readoutValue(readout) {
   const r = readout || {};
   if (r.state === 'known') return r.label || 'known';
-  if (r.state === 'unrecognized') return `${r.text || '?'} (unrecognized)`;
+  if (r.state === 'unrecognized') return r.text || '?';
   return 'not answered yet';
 }
 
@@ -68,7 +69,7 @@ function attrNodeContent(kind, assay) {
     case 'controls': {
       const controls = assay.controls || {};
       const n = (Array.isArray(controls.panel) ? controls.panel.length : 0) + (Array.isArray(controls.readout) ? controls.readout.length : 0);
-      return { caption: 'Controls', value: `${n} control(s)` };
+      return { caption: 'Controls', value: n === 0 && controls.panelMessage ? 'see plan' : `${n} control(s)` };
     }
     case 'files':
       return { caption: 'Filenames', value: `${Array.isArray(assay.filenames) ? assay.filenames.length : 0} planned` };

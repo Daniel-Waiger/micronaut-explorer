@@ -15,7 +15,7 @@ test('buildIcsSchedule omits a stage whose ETA was never answered', () => {
     startDate: START,
   });
   assert.equal(events.length, 1);
-  assert.match(events[0].summary, /Fixation & staining/);
+  assert.match(events[0].summary, /Sample preparation/);
 });
 
 test('buildIcsSchedule multiplies per-sample stages by sampleCount into ONE block', () => {
@@ -27,7 +27,7 @@ test('buildIcsSchedule multiplies per-sample stages by sampleCount into ONE bloc
   });
   assert.equal(events.length, 2);
   const mounting = events.find((e) => e.summary.includes('Mounting'));
-  const acquisition = events.find((e) => e.summary.includes('acquisition'));
+  const acquisition = events.find((e) => e.summary.includes('Acquisition'));
   assert.equal(mounting.minutes, 40); // 10 * 4
   assert.equal(acquisition.minutes, 60); // 15 * 4
   assert.match(mounting.summary, /4 samples/);
@@ -46,10 +46,10 @@ test('buildIcsSchedule chains stages back to back, in fixed order, with no gaps 
     const prevEnd = events[i - 1].start.getTime() + events[i - 1].minutes * 60000;
     assert.equal(events[i].start.getTime(), prevEnd, `event ${i} must start exactly when event ${i - 1} ends`);
   }
-  assert.match(events[0].summary, /Fixation/);
+  assert.match(events[0].summary, /Sample preparation/);
   assert.match(events[1].summary, /Mounting/);
-  assert.match(events[2].summary, /acquisition/);
-  assert.match(events[3].summary, /analysis/);
+  assert.match(events[2].summary, /Acquisition/);
+  assert.match(events[3].summary, /Analysis/);
 });
 
 test('buildIcsSchedule clamps sampleCount to at least 1 -- a broken/empty design still gets one worked block', () => {
@@ -98,7 +98,7 @@ test('renderIcs produces one VEVENT per event, with DTSTART/DTEND/SUMMARY', () =
   assert.equal((ics.match(/BEGIN:VEVENT/g) || []).length, 1);
   assert.ok(ics.includes('DTSTART:20260615T090000'));
   assert.ok(ics.includes('DTEND:20260615T093000')); // 30 minutes later
-  assert.ok(ics.includes('SUMMARY:Bacterial viability: Fixation & staining'));
+  assert.ok(ics.includes('SUMMARY:Bacterial viability: Sample preparation'));
 });
 
 test('renderIcs escapes a comma/semicolon in the assay label so it cannot corrupt the property', () => {
@@ -136,7 +136,7 @@ test('acquisitionRunCount scales acquisition but NOT mounting -- the technical-r
   });
   assert.equal(events.length, 2);
   const mounting = events.find((e) => e.summary.includes('Mounting'));
-  const acquisition = events.find((e) => e.summary.includes('acquisition'));
+  const acquisition = events.find((e) => e.summary.includes('Acquisition'));
   // Mounting is NOT tripled: it is still 10 min/sample x 4 physical samples.
   assert.equal(mounting.minutes, 40);
   // Acquisition IS tripled: 15 min/run x 12 acquisition runs.
@@ -161,7 +161,7 @@ test('omitting acquisitionRunCount reproduces the pre-AUD-02 output exactly (pro
   });
   assert.deepEqual(withoutRunCount, withExplicitEqualRunCount);
 
-  const acquisition = withoutRunCount.find((e) => e.summary.includes('acquisition'));
+  const acquisition = withoutRunCount.find((e) => e.summary.includes('Acquisition'));
   assert.equal(acquisition.minutes, 60); // 15 * 4, unchanged from before this task
 });
 

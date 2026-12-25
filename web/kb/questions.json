@@ -27,8 +27,8 @@
     "id": "sample",
     "prompt": "What is the sample or specimen identifier?",
     "label": "Sample ID",
-    "placeholder": "e.g. ABC01",
-    "why": "A short code unique to this specimen -- a three-letter code plus two digits, like ABC01 or XYZ12. It is what tells two files apart when they share the same date and experiment type.",
+    "placeholder": "e.g. M01, Mouse12",
+    "why": "A short ID unique to this specimen, animal or sample, in whatever format your lab uses, like M01 or Mouse12. Letters, digits and hyphens are kept; spaces become underscores and other characters are dropped from the filename. It is what tells two files apart when they share the same date and experiment type.",
     "field": "naming.fields.sample",
     "type": "text",
     "priority": 30,
@@ -39,32 +39,63 @@
     "id": "magnification",
     "prompt": "What magnification is this acquired at?",
     "label": "Magnification",
-    "placeholder": "e.g. X40, X100",
-    "why": "The zoom level or objective, like 40x or 100x -- lets you filter your files later (e.g. finding every 63x acquisition).",
+    "placeholder": "e.g. 20000x",
+    "why": "Recorded in the filename so files can be filtered by magnification.",
     "field": "naming.fields.magnification",
     "type": "text",
+    "askWhen": {
+      "not": {
+        "in": [
+          "technique.kind",
+          [
+            "fluorescence",
+            "light-label-free",
+            "spectroscopy",
+            "probe"
+          ]
+        ]
+      }
+    },
     "priority": 40,
     "tag": "user",
     "phase": "microscopy"
   },
   {
     "id": "markers",
-    "prompt": "Which markers or fluorophores are you imaging?",
-    "label": "Markers",
-    "placeholder": "e.g. DAPI-GFP",
-    "why": "The stains, dyes, or fluorescent proteins you are imaging, like DAPI or GFP -- the main thing collaborators search filenames for.",
+    "prompt": "Which labels, stains or contrast agents does this measurement use?",
+    "label": "Labels / contrast",
+    "placeholder": "e.g. DAPI-GFP, or NONE",
+    "why": "Dyes, fluorescent proteins, stains, coatings or contrast agents. Type NONE for label-free work. Used in the filename; for fluorescence it also feeds the spillover check and the control suggestions.",
     "field": "naming.fields.markers",
     "type": "text",
+    "askWhen": {
+      "any": [
+        {
+          "in": [
+            "technique.kind",
+            [
+              "fluorescence",
+              "light-label-free",
+              "electron",
+              "other"
+            ]
+          ]
+        },
+        {
+          "exists": "naming.fields.markers"
+        }
+      ]
+    },
     "priority": 50,
     "tag": "user",
     "phase": "microscopy"
   },
   {
     "id": "organism",
-    "prompt": "What organism or cell line is this?",
-    "label": "Organism / cell line",
-    "placeholder": "e.g. mouse, HeLa cells",
-    "why": "Groups this experiment with others on the same model system when you're searching later.",
+    "prompt": "What organism, cell line or material is this?",
+    "label": "Organism / material",
+    "placeholder": "e.g. mouse, HeLa cells, silicon wafer",
+    "why": "Groups this measurement with others on the same system when you search later.",
     "field": "specimen.organism",
     "type": "text",
     "priority": 60,
@@ -75,8 +106,8 @@
     "id": "sampleType",
     "prompt": "What type of sample is this?",
     "label": "Sample type",
-    "placeholder": "e.g. tissue section, cell culture, whole mount",
-    "why": "Sample type changes what acquisition settings and controls are typical -- later steps use this to tailor their suggestions.",
+    "placeholder": "e.g. tissue section, cell culture, thin film, powder",
+    "why": "Recorded in your plan and exports. It does not change the app's suggestions.",
     "field": "specimen.sampleType",
     "type": "text",
     "priority": 70,
@@ -87,8 +118,8 @@
     "id": "preparation",
     "prompt": "How is the sample prepared?",
     "label": "Preparation",
-    "placeholder": "e.g. fixed in 4% PFA, frozen section",
-    "why": "Fixation and mounting method affects which controls and settings make sense, and is easy to forget by the time you write the paper.",
+    "placeholder": "e.g. fixed in 4% PFA, frozen section, sputter-coated",
+    "why": "How the sample is prepared is easy to forget by the time you write it up. Recorded in your plan and exports.",
     "field": "specimen.preparation",
     "type": "text",
     "askWhen": {
@@ -102,8 +133,8 @@
     "id": "instrument",
     "prompt": "Which instrument are you using?",
     "label": "Instrument",
-    "placeholder": "e.g. Leica SP8",
-    "why": "Ties this experiment to the instrument's known objectives, lasers, and detectors for later acquisition guidance.",
+    "placeholder": "e.g. the system's name in your facility",
+    "why": "Recorded in your plan and exports so the measurement can be repeated on the same system.",
     "field": "acquisition.instrument",
     "type": "text",
     "priority": 90,
@@ -114,23 +145,264 @@
     "id": "modality",
     "prompt": "What imaging modality is this?",
     "label": "Modality",
-    "why": "Confocal, widefield, and STED each have different pitfalls worth flagging here. Not every modality is optical: SEM/TEM/Raman samples typically have no biological or technical replicates in the usual sense, which is why those are separate, independently-optional questions.",
+    "why": "The technique decides which settings and checks are offered below. Pick the closest match, or add your own.",
     "field": "acquisition.modality",
     "type": "choice",
-    "options": [
-      "confocal",
-      "widefield",
-      "spinning-disk confocal",
-      "two-photon",
-      "TIRF",
-      "STED",
-      "light-sheet",
-      "SEM",
-      "TEM",
-      "Raman"
-    ],
+    "optionList": "modality",
     "allowOther": true,
-    "priority": 100,
+    "priority": 5,
+    "tag": "user",
+    "phase": "microscopy"
+  },
+  {
+    "id": "techniqueKind",
+    "prompt": "What kind of technique is this?",
+    "label": "Modality family",
+    "why": "This technique is not in the built-in list, so the app cannot tell which settings and checks apply. Choosing a family shows the matching ones.",
+    "field": "acquisition.techniqueKind",
+    "type": "choice",
+    "optionList": "techniqueKind",
+    "askWhen": {
+      "all": [
+        {
+          "exists": "acquisition.modality"
+        },
+        {
+          "eq": [
+            "technique.listed",
+            false
+          ]
+        }
+      ]
+    },
+    "priority": 6,
+    "tag": "user",
+    "phase": "microscopy"
+  },
+  {
+    "id": "objective",
+    "prompt": "Which objective?",
+    "label": "Objective",
+    "why": "The objective used for this measurement, recorded in the plan and exports. Its magnification is used for the filename unless you type a different one in the Data plan.",
+    "field": "acquisition.objective",
+    "type": "choice",
+    "optionList": "objective",
+    "allowOther": true,
+    "optional": true,
+    "askWhen": {
+      "in": [
+        "technique.kind",
+        [
+          "fluorescence",
+          "light-label-free",
+          "spectroscopy"
+        ]
+      ]
+    },
+    "priority": 41,
+    "tag": "user",
+    "phase": "microscopy"
+  },
+  {
+    "id": "lightSources",
+    "prompt": "Which light sources or laser lines?",
+    "label": "Light sources / laser lines",
+    "why": "The light sources or laser lines used for excitation, recorded in the plan and exports.",
+    "field": "acquisition.settings.lightSources",
+    "type": "multi",
+    "optionList": "lightSource",
+    "allowOther": true,
+    "optional": true,
+    "askWhen": {
+      "eq": [
+        "technique.kind",
+        "fluorescence"
+      ]
+    },
+    "priority": 42,
+    "tag": "user",
+    "phase": "microscopy"
+  },
+  {
+    "id": "detectors",
+    "prompt": "Which detectors?",
+    "label": "Detectors",
+    "why": "The detectors or cameras that collect the image, recorded in the plan and exports.",
+    "field": "acquisition.settings.detectors",
+    "type": "multi",
+    "optionList": "detector",
+    "allowOther": true,
+    "optional": true,
+    "askWhen": {
+      "in": [
+        "technique.kind",
+        [
+          "fluorescence",
+          "light-label-free"
+        ]
+      ]
+    },
+    "priority": 43,
+    "tag": "user",
+    "phase": "microscopy"
+  },
+  {
+    "id": "acceleratingVoltage",
+    "prompt": "What accelerating voltage?",
+    "label": "Accelerating voltage",
+    "why": "The voltage that accelerates the electron beam, recorded in the plan and exports.",
+    "field": "acquisition.settings.acceleratingVoltage",
+    "type": "choice",
+    "optionList": "acceleratingVoltage",
+    "allowOther": true,
+    "optional": true,
+    "askWhen": {
+      "eq": [
+        "technique.kind",
+        "electron"
+      ]
+    },
+    "priority": 42,
+    "tag": "user",
+    "phase": "microscopy"
+  },
+  {
+    "id": "electronDetectors",
+    "prompt": "Which detectors or signals?",
+    "label": "Detectors / signals",
+    "why": "The detectors or signals that form the image or spectrum, recorded in the plan and exports.",
+    "field": "acquisition.settings.electronDetectors",
+    "type": "multi",
+    "optionList": "electronDetector",
+    "allowOther": true,
+    "optional": true,
+    "askWhen": {
+      "eq": [
+        "technique.kind",
+        "electron"
+      ]
+    },
+    "priority": 43,
+    "tag": "user",
+    "phase": "microscopy"
+  },
+  {
+    "id": "coating",
+    "prompt": "What coating, if any?",
+    "label": "Coating",
+    "why": "Any conductive or contrast layer applied to the specimen, recorded in the plan and exports.",
+    "field": "acquisition.settings.coating",
+    "type": "choice",
+    "optionList": "coating",
+    "allowOther": true,
+    "optional": true,
+    "askWhen": {
+      "eq": [
+        "technique.kind",
+        "electron"
+      ]
+    },
+    "priority": 44,
+    "tag": "user",
+    "phase": "microscopy"
+  },
+  {
+    "id": "probeMode",
+    "prompt": "Which imaging mode?",
+    "label": "Imaging mode",
+    "why": "How the probe interacts with the surface while scanning, recorded in the plan and exports.",
+    "field": "acquisition.settings.probeMode",
+    "type": "choice",
+    "optionList": "probeMode",
+    "allowOther": true,
+    "optional": true,
+    "askWhen": {
+      "eq": [
+        "technique.kind",
+        "probe"
+      ]
+    },
+    "priority": 42,
+    "tag": "user",
+    "phase": "microscopy"
+  },
+  {
+    "id": "probeTip",
+    "prompt": "Which probe or tip?",
+    "label": "Probe / tip",
+    "why": "The probe or tip used to scan the surface, recorded in the plan and exports.",
+    "field": "acquisition.settings.probeTip",
+    "type": "choice",
+    "optionList": "probeTip",
+    "allowOther": true,
+    "optional": true,
+    "askWhen": {
+      "eq": [
+        "technique.kind",
+        "probe"
+      ]
+    },
+    "priority": 43,
+    "tag": "user",
+    "phase": "microscopy"
+  },
+  {
+    "id": "scanSize",
+    "prompt": "What scan size?",
+    "label": "Scan size",
+    "why": "The lateral size of the area scanned, recorded in the plan and exports.",
+    "field": "acquisition.settings.scanSize",
+    "type": "choice",
+    "optionList": "scanSize",
+    "allowOther": true,
+    "optional": true,
+    "askWhen": {
+      "eq": [
+        "technique.kind",
+        "probe"
+      ]
+    },
+    "priority": 44,
+    "tag": "user",
+    "phase": "microscopy"
+  },
+  {
+    "id": "environment",
+    "prompt": "In what environment?",
+    "label": "Environment",
+    "why": "The medium or atmosphere around the sample during the measurement, recorded in the plan and exports.",
+    "field": "acquisition.settings.environment",
+    "type": "choice",
+    "optionList": "environment",
+    "allowOther": true,
+    "optional": true,
+    "askWhen": {
+      "eq": [
+        "technique.kind",
+        "probe"
+      ]
+    },
+    "priority": 45,
+    "tag": "user",
+    "phase": "microscopy"
+  },
+  {
+    "id": "excitationWavelength",
+    "prompt": "What excitation wavelength?",
+    "label": "Excitation wavelength",
+    "why": "The wavelength used to excite the sample, recorded in the plan and exports.",
+    "field": "acquisition.settings.excitationWavelength",
+    "type": "choice",
+    "optionList": "excitationWavelength",
+    "allowOther": true,
+    "optional": true,
+    "askWhen": {
+      "eq": [
+        "technique.kind",
+        "spectroscopy"
+      ]
+    },
+    "priority": 42,
     "tag": "user",
     "phase": "microscopy"
   },
@@ -139,7 +411,7 @@
     "prompt": "What is the smallest feature you need to resolve?",
     "label": "Smallest feature (nm)",
     "placeholder": "nanometers",
-    "why": "This is the number that actually sets how finely to sample the image (Nyquist sampling) -- worth deciding before you're at the microscope, not after. Leave blank if you haven't decided.",
+    "why": "The smallest structure you need to tell apart. It sets the resolution and sampling the technique must deliver, so decide it before you are at the instrument. Leave blank if you have not decided.",
     "field": "acquisition.smallestFeatureNm",
     "type": "number",
     "priority": 101,
@@ -148,17 +420,12 @@
   },
   {
     "id": "readout",
-    "prompt": "What is this assay's readout?",
+    "prompt": "What is this measurement's readout?",
     "label": "Readout",
-    "why": "What you are actually measuring -- a viability assay, a ROS assay, and a migration assay each need a different reference control, and the app can only suggest the right ones once it knows which you're running.",
+    "why": "What you will measure or observe. Pick the closest general kind, or add your own wording.",
     "field": "readoutText",
     "type": "choice",
-    "options": [
-      "Bacterial viability",
-      "Macrophage cytoskeleton",
-      "Intracellular ROS",
-      "Scratch / migration"
-    ],
+    "optionList": "readout",
     "allowOther": true,
     "priority": 15,
     "tag": "user",
@@ -178,10 +445,10 @@
   },
   {
     "id": "etaFixation",
-    "prompt": "How long does fixation and staining take?",
-    "label": "Fixation & staining",
+    "prompt": "How long does sample preparation take?",
+    "label": "Sample preparation",
     "control": "duration",
-    "why": "From start to a sample ready for the scope. Bench-prep time is usually the first bottleneck in a session -- knowing it lets the schedule (and the .ics export) block out a realistic slot instead of assuming zero.",
+    "why": "From start to a sample ready for the instrument. Preparation is usually the first bottleneck in a session; knowing it lets the schedule block out a realistic slot.",
     "field": "timing.etaFixationMinutes",
     "type": "number",
     "priority": 200,
@@ -190,10 +457,10 @@
   },
   {
     "id": "etaMounting",
-    "prompt": "How long does mounting take, per sample?",
-    "label": "Mounting (per sample)",
+    "prompt": "How long does mounting or loading take, per sample?",
+    "label": "Mounting / loading (per sample)",
     "control": "duration",
-    "why": "Mounting time scales with your sample count, so this is multiplied by however many samples the design plans -- worth a real estimate, not a guess made once at the scope.",
+    "why": "This scales with your sample count, so it is multiplied by the number of samples the design plans.",
     "field": "timing.etaMountingMinutes",
     "type": "number",
     "priority": 201,
@@ -202,7 +469,7 @@
   },
   {
     "id": "etaAcquisitionPerSample",
-    "prompt": "How long does one acquisition take at the microscope, per sample?",
+    "prompt": "How long does one acquisition take at the instrument, per sample?",
     "label": "Acquisition (per sample)",
     "control": "duration",
     "why": "This is usually the largest block on the schedule and the one most worth booking shared-instrument time around.",
@@ -214,8 +481,8 @@
   },
   {
     "id": "etaAnalysis",
-    "prompt": "How long do you expect image analysis and processing to take, in total?",
-    "label": "Image analysis (total)",
+    "prompt": "How long do you expect analysis and processing to take, in total?",
+    "label": "Analysis (total)",
     "control": "duration",
     "why": "Analysis time is easy to leave off a schedule entirely -- a rough estimate here is enough to stop the project from looking 'done' the moment acquisition finishes.",
     "field": "timing.etaAnalysisMinutes",

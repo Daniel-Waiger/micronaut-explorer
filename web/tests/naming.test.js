@@ -13,6 +13,7 @@ import {
   repairReservedStem,
   sanitizationLossIssues,
   sanitizeToken,
+  normalizeMagnificationToken,
 } from '../src/engine/naming.js';
 
 function defaultConfig() {
@@ -420,4 +421,75 @@ test('a name made only of emoji or punctuation is a TOTAL loss and always errors
     assert.equal(issues[0].severity, 'error');
   }
   assert.deepEqual(sanitizationLossIssues({ sample: 'G1/G2' }, config), [], 'partial punctuation loss stays silent');
+});
+
+test('normalizeMagnificationToken: objective and typed forms become the filename token', () => {
+  const table = [
+    ['63x', 'X63'], ['63X', 'X63'], ['x63', 'X63'], ['X63', 'X63'], ['63', 'X63'],
+    ['63x/1.4 oil', 'X63'], ['Plan-Apo 63x oil', 'X63'], ['10x/0.3', 'X10'],
+    ['2.5x', 'X2P5'], ['X2P5', 'X2P5'], ['63.0x', 'X63'], ['5x', 'X5'],
+    ['20000x', 'X20000'], ['20,000x', 'X20000'],
+    ['NA 1.4', null], ['abc', null], ['', null], ['512x512', null], ['512 x 512', null],
+    ['X1234567', null], [undefined, null], [null, null],
+  ];
+  for (const [raw, expected] of table) {
+    assert.equal(normalizeMagnificationToken(raw), expected, `input ${String(raw)}`);
+  }
+});
+
+test('an omitted token at the end of a template with no extension leaves no trailing separator', () => {
+  const config = { template: '{date}_{markers}_{magnification}' };
+  assert.equal(renderName({ date: 'D', markers: '', magnification: '' }, config), 'D');
+  assert.equal(renderName({ date: 'D', markers: '', magnification: 'X5' }, config), 'D_X5');
+});
+
+// --- O5: a decimal point dropped from a label is a reported loss ---
+
+const decimalMessages = (issues) => issues.filter((issue) => issue.message.includes('loses its decimal point'));
+
+test('a group label with a decimal point warns, naming the segment that reads wrong', () => {
+  const config = groupConfig();
+  assert.deepEqual(sanitizationLossIssues({ group: '0.5 uM' }, config), [{
+    field: 'group',
+    severity: 'warning',
+    message:
+      "Group '0.5 uM' loses its decimal point in the filename segment '05_UM' " +
+      '(for example 0.5 would read as 05). Write it without a point, for example 0p5 or 500nM.',
+  }]);
+  for (const value of ['Drug 1.5 uM', '1,5 mM', '20.000 cells']) {
+    const issues = sanitizationLossIssues({ group: value }, config);
+    assert.equal(issues.length, 1, value);
+    assert.equal(decimalMessages(issues).length, 1, value);
+    assert.equal(issues[0].severity, 'warning');
+  }
+});
+
+test('labels without a digit-separator-digit, and the magnification and date fields, get no decimal warning', () => {
+  const config = groupConfig();
+  for (const value of ['500 nM', 'KO-3', 'v1', '0p5 uM', 'v. 2', 'GFP,DAPI']) {
+    assert.deepEqual(sanitizationLossIssues({ group: value }, config), [], value);
+  }
+  assert.deepEqual(sanitizationLossIssues({ magnification: '2.5x' }, config), []);
+  assert.deepEqual(sanitizationLossIssues({ date: '2026-01-02' }, config), []);
+  assert.deepEqual(sanitizationLossIssues({ date: '2026.01.02' }, config), []);
+  // No warning where the profile keeps the point in the filename.
+  assert.deepEqual(sanitizationLossIssues({ group: '0.5' }, { ...config, safeCharPattern: '[^A-Za-z0-9_.-]+' }), []);
+});
+
+test('a decimal point and a lost non-Latin letter are both reported', () => {
+  const issues = sanitizationLossIssues({ group: '0.5 µM' }, groupConfig());
+  assert.equal(issues.length, 2, JSON.stringify(issues));
+  assert.match(issues[0].message, /lost the character µ/);
+  assert.equal(decimalMessages(issues).length, 1);
+});
+
+test('a thousands separator is not reported as a lost decimal point', () => {
+  // "20,000 cells" becomes 20000CELLS, which still reads as twenty thousand.
+  // "1,5 mM" (a decimal comma) and "20.000" (ambiguous) still warn.
+  const decimalIssues = (group) => decimalMessages(sanitizationLossIssues({ group }, groupConfig()));
+  assert.deepEqual(decimalIssues('20,000 cells'), []);
+  assert.deepEqual(decimalIssues('1,250,000'), []);
+  assert.equal(decimalIssues('1,5 mM').length, 1);
+  assert.equal(decimalIssues('20.000').length, 1);
+  assert.equal(decimalIssues('1,2500').length, 1);
 });

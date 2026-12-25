@@ -1,10 +1,10 @@
-import { conditionIssues, formatReplicateToken } from '../../engine/conditions.js';
+import { conditionIssues, designReplicatesNotApplicable, formatReplicateToken } from '../../engine/conditions.js';
 import { finalizeFields, renderName } from '../../engine/naming.js';
 import { validateTargetPath } from '../../engine/validation.js';
 import { effectiveNamingFields, planFilenames } from '../../engine/plan.js';
 import { createAdvicePanel } from '../advice.js';
 import { assayView, scopeWrite } from '../../core/assay.js';
-import { BASE_TEMPLATE, NAMING_CONFIG } from '../../engine/namingConfig.js';
+import { BASE_TEMPLATE, namingConfigForView } from '../../engine/namingConfig.js';
 import { appendStepHeading } from '../stepHeading.js';
 
 // Exported so ui/steps/study.js's group-vocabulary input parses its
@@ -28,12 +28,10 @@ export function parseLevels(text) {
  * the per-row filenames below actually embed.
  */
 function baseNameFor(store, assayId) {
-  const finalized = finalizeFields(
-    'experiment.tif',
-    effectiveNamingFields(assayView(store.get(), assayId)),
-    NAMING_CONFIG
-  );
-  return renderName(finalized, { ...NAMING_CONFIG, template: BASE_TEMPLATE });
+  const view = assayView(store.get(), assayId);
+  const config = namingConfigForView(view);
+  const finalized = finalizeFields('experiment.tif', effectiveNamingFields(view), config);
+  return renderName(finalized, { ...config, template: BASE_TEMPLATE });
 }
 
 export const designStep = {
@@ -186,14 +184,14 @@ export const designStep = {
     organismRow.className = 'field-row';
     const organismLabel = document.createElement('span');
     organismLabel.className = 'field-label';
-    organismLabel.textContent = 'Organism / cell line';
+    organismLabel.textContent = 'Organism / material';
     organismRow.appendChild(organismLabel);
     const organismInput = document.createElement('input');
     organismInput.type = 'text';
     organismInput.className = 'field-input';
-    organismInput.placeholder = 'e.g. Origanum vulgare, RAW 264.7 macrophages';
+    organismInput.placeholder = 'e.g. mouse, HeLa cells, silicon wafer';
     organismInput.title =
-      'What organism or cell line this assay uses -- groups it with others on the same model system when you search later.';
+      'What organism, cell line or material this measurement uses -- groups it with others on the same system when you search later.';
     organismInput.addEventListener('input', () => {
       const { path, slotKey } = scopeWrite(store.get(), 'specimen.organism', assayId);
       const existingTag = store.get().provenance?.slots?.[slotKey]?.tag ?? null;
@@ -268,6 +266,9 @@ export const designStep = {
         const raw = input.value;
         const { path, slotKey } = scopeWrite(store.get(), storePath, assayId);
         store.setPath(path, raw === '' ? null : Number(raw), 'user', { slotKey });
+        // A count typed over a stale 'do not apply' answer (one a proposal
+        // filled in) retracts it, so clearing the box cannot resurrect it.
+        if (currentDesign().replicatesNotApplicable === true) writeReplicatesNotApplicable(false);
         renderConditions();
         lastPainted[lastPaintedKey] = input.value;
         notifyChanged();
@@ -289,6 +290,53 @@ export const designStep = {
       "How many technical replicates you have -- repeat measurements of the SAME sample. Leave blank if this doesn't apply.",
       'techRep'
     );
+
+    function writeReplicatesNotApplicable(value) {
+      const { path, slotKey } = scopeWrite(store.get(), 'design.replicatesNotApplicable', assayId);
+      store.setPath(path, value, 'user', { slotKey });
+    }
+
+    const noRepsRow = document.createElement('label');
+    noRepsRow.className = 'field-check';
+    const noRepsInput = document.createElement('input');
+    noRepsInput.type = 'checkbox';
+    noRepsRow.appendChild(noRepsInput);
+    const noRepsLabel = document.createElement('span');
+    noRepsLabel.textContent = 'Replicates do not apply to this measurement';
+    noRepsRow.appendChild(noRepsLabel);
+    main.appendChild(noRepsRow);
+    const noRepsHint = document.createElement('p');
+    noRepsHint.className = 'proposals-empty supporting-description';
+    noRepsHint.textContent =
+      'For example a single specimen characterised once. This is recorded as a decision, so it is no longer listed as open.';
+    main.appendChild(noRepsHint);
+
+    function syncReplicatesNotApplicable() {
+      const notApplicable = designReplicatesNotApplicable(currentDesign());
+      noRepsInput.checked = notApplicable;
+      bioRepInput.disabled = notApplicable;
+      techRepInput.disabled = notApplicable;
+    }
+
+    noRepsInput.addEventListener('change', () => {
+      if (noRepsInput.checked) {
+        // Clear through the same write path the inputs use: an emptied field
+        // is a clear, never a lock.
+        for (const [input, storePath, key] of [
+          [bioRepInput, 'design.biologicalReplicates', 'bioRep'],
+          [techRepInput, 'design.technicalReplicates', 'techRep'],
+        ]) {
+          const { path, slotKey } = scopeWrite(store.get(), storePath, assayId);
+          store.setPath(path, null, 'user', { slotKey });
+          input.value = '';
+          lastPainted[key] = '';
+        }
+      }
+      writeReplicatesNotApplicable(noRepsInput.checked);
+      syncReplicatesNotApplicable();
+      renderConditions();
+      notifyChanged();
+    });
 
     const idSchemeRow = document.createElement('label');
     idSchemeRow.className = 'field-row';
@@ -342,9 +390,24 @@ export const designStep = {
     conditionsTable.className = 'conditions-table';
     main.appendChild(conditionsTable);
 
+    // The empty-groups hint follows the study's comparison structure (set on
+    // the Study map). Kept as a reference so refresh() can re-word it without
+    // rebuilding groupsList.
+    let emptyGroupsHint = null;
+
+    function emptyGroupsText() {
+      const mode = store.get().studyContext?.comparisonMode;
+      if (mode === 'groups') return 'No groups yet -- add at least a control group to start.';
+      if (mode === 'observational') {
+        return 'This study does not compare groups, so this can stay empty. Add groups here only if this measurement compares conditions after all.';
+      }
+      return 'No groups yet. If this study compares conditions, add at least a control group; if it does not, say so on the Study map.';
+    }
+
     function renderGroups() {
       const levels = currentDesign().groups?.levels || [];
       groupsList.textContent = '';
+      emptyGroupsHint = null;
 
       levels.forEach((level, index) => {
         const row = document.createElement('div');
@@ -389,8 +452,9 @@ export const designStep = {
       if (levels.length === 0) {
         const empty = document.createElement('p');
         empty.className = 'proposals-empty';
-        empty.textContent = 'No groups yet -- add at least a control group to start.';
+        empty.textContent = emptyGroupsText();
         groupsList.appendChild(empty);
+        emptyGroupsHint = empty;
       }
     }
 
@@ -538,7 +602,8 @@ export const designStep = {
 
       // The SAME planner the Name builder renders its table from, so the two
       // steps cannot drift: one implementation, two views of it.
-      const planned = planFilenames(assayView(store.get(), assayId), NAMING_CONFIG);
+      const view = assayView(store.get(), assayId);
+      const planned = planFilenames(view, namingConfigForView(view));
       if (planned.length === 0) {
         // With zero factors AND zero group levels this design still expands to
         // exactly one unconditioned row (see conditions.js), so an empty
@@ -633,6 +698,7 @@ export const designStep = {
       lastPainted.bioRep = bioRepInput.value;
       lastPainted.techRep = techRepInput.value;
       lastPainted.idScheme = idSchemeInput.value;
+      syncReplicatesNotApplicable();
       renderGroups();
       renderFactors();
       renderConditions();
@@ -668,10 +734,12 @@ export const designStep = {
       syncOne(bioRepInput, 'bioRep', design.biologicalReplicates ?? '');
       syncOne(techRepInput, 'techRep', design.technicalReplicates ?? '');
       syncOne(idSchemeInput, 'idScheme', design.idScheme || '');
+      syncReplicatesNotApplicable();
     }
 
     function refresh() {
       syncScalarInputs();
+      if (emptyGroupsHint) emptyGroupsHint.textContent = emptyGroupsText();
       renderConditions();
     }
 

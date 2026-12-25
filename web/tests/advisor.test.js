@@ -21,6 +21,9 @@ import { emptyExperiment } from '../src/core/schema.js';
 import { assayView, firstAssayId } from '../src/core/assay.js';
 import { getPath } from '../src/core/paths.js';
 import { NAMING_CONFIG } from '../src/engine/namingConfig.js';
+import { techniqueOptionGroups, withCanonicalModality } from '../src/core/technique.js';
+import { loadStages, selectStageNotes } from '../src/engine/stages.js';
+import { createAdvicePanel } from '../src/ui/advice.js';
 
 function validRule(overrides = {}) {
   return {
@@ -417,6 +420,7 @@ const realAdvisorRaw = JSON.parse(readFileSync(advisorPath, 'utf-8'));
 
 const questionsPath = path.join(here, '..', 'kb', 'questions.json');
 const realQuestionsRaw = JSON.parse(readFileSync(questionsPath, 'utf-8'));
+const LISTED_TECHNIQUES = techniqueOptionGroups().flatMap((group) => group.options);
 
 // Mirrors ui/steps/naming.js's NAMING_CONFIG.template exactly. Duplicated as
 // a local literal rather than imported, for the same reason plan.test.js
@@ -513,8 +517,12 @@ test('every questions.json field resolves to a REAL path on the assay view (or a
   for (const match of REAL_NAMING_TEMPLATE.matchAll(/\{([^{}]+)\}/g)) {
     realPaths.add(`naming.fields.${match[1]}`);
   }
+  // acquisition.settings is an open map of per-technique settings: a new
+  // assay has it empty, so a key beneath it cannot be collected above.
+  assert.ok(realPaths.has('acquisition.settings'));
   for (const q of realQuestionsRaw) {
     assert.ok(typeof q.field === 'string' && q.field, `question '${q.id}' has no field`);
+    if (/^acquisition\.settings\.[A-Za-z]+$/.test(q.field)) continue;
     assert.ok(realPaths.has(q.field), `question '${q.id}' writes to a dead path '${q.field}'`);
   }
 });
@@ -576,7 +584,7 @@ test('every committed rule fires on at least one experiment (the never-fires gua
   // Every committed rule today is either modality-gated or gated on
   // acquisition.smallestFeatureNm being set (the Nyquist tip) -- a future
   // rule keyed on some OTHER field will need a fixture added here too.
-  const modalityCandidates = [...(realQuestionsRaw.find((q) => q.id === 'modality')?.options || []), 'sted', 'confocal'];
+  const modalityCandidates = [...LISTED_TECHNIQUES, 'sted', 'confocal'];
   const experimentCandidates = [
     ...modalityCandidates.map((modality) => {
       const exp = emptyExperiment();
@@ -691,8 +699,8 @@ test('every rule touching narrative.text is exercised by a MULTI-LINE fixture', 
 });
 
 test('every modality-gated rule targets at least one EXACT spelling from the real modality options', () => {
-  const modalityOptions = realQuestionsRaw.find((q) => q.id === 'modality')?.options || [];
-  assert.ok(modalityOptions.length > 0, 'expected to find the modality question in the real question bank');
+  const modalityOptions = LISTED_TECHNIQUES;
+  assert.ok(modalityOptions.length > 0, 'expected the technique registry to list modalities');
   const { rules } = loadAdvisorRules(realAdvisorRaw);
   for (const rule of rules) {
     const used = new Set();
@@ -712,9 +720,7 @@ test('every committed rule names a concept, and never just restates its trigger'
   // (spectral spillover) and not merely echo WHEN it applies (modality is
   // confocal). A concept that is just the modality name would be the exact
   // conflation this field was added to fix.
-  const modalityOptions = (realQuestionsRaw.find((q) => q.id === 'modality')?.options || []).map((o) =>
-    o.toLowerCase()
-  );
+  const modalityOptions = LISTED_TECHNIQUES.map((o) => o.toLowerCase());
   const { rules } = loadAdvisorRules(realAdvisorRaw);
   for (const rule of rules) {
     assert.ok(rule.concept && rule.concept.length > 2, `rule '${rule.id}' has no usable concept`);
@@ -759,5 +765,92 @@ test('no rule per surface exceeds the scarcity cap (12) -- the tripwire for revi
   for (const surface of ADVICE_SURFACES) {
     const count = rules.filter((r) => r.surfaces.includes(surface)).length;
     assert.ok(count <= 12, `surface '${surface}' has ${count} rules, over the 12-rule scarcity cap`);
+  }
+});
+
+// --- technique spelling, note placement, empty panel -----------------------
+
+const realStagesRaw = JSON.parse(readFileSync(path.join(here, '..', 'kb', 'stages.json'), 'utf-8'));
+const idsFor = (modality, surface) =>
+  selectAdvice(loadAdvisorRules(realAdvisorRaw).rules, experimentWithModality(modality), surface).map((r) => r.id);
+
+test('selectAdvice matches the technique, not its spelling', () => {
+  const listed = idsFor('confocal', 'panel');
+  assert.deepEqual(listed, ['confocal-pinhole', 'confocal-nyquist', 'confocal-sequential-scanning']);
+  for (const typed of ['Confocal', ' confocal ', 'CONFOCAL']) {
+    assert.deepEqual(idsFor(typed, 'panel'), listed, typed);
+  }
+  assert.deepEqual(idsFor('live-cell phase contrast', null), []);
+});
+
+test('selectStageNotes matches the technique, not its spelling', () => {
+  const { rules } = loadStages(realStagesRaw);
+  const notes = selectStageNotes(rules, experimentWithModality('sted'));
+  assert.deepEqual(notes.map((r) => r.id), ['pilot-sted-on-confocal-first']);
+});
+
+test('withCanonicalModality copies the view and never mutates it', () => {
+  const view = experimentWithModality('Confocal');
+  const before = structuredClone(view);
+  assert.equal(withCanonicalModality(view).acquisition.modality, 'confocal');
+  selectAdvice(loadAdvisorRules(realAdvisorRaw).rules, view, null);
+  selectStageNotes(loadStages(realStagesRaw).rules, view);
+  assert.deepEqual(view, before);
+  const unlisted = experimentWithModality('my home-built rig');
+  assert.equal(withCanonicalModality(unlisted), unlisted);
+  assert.equal(withCanonicalModality(null), null);
+});
+
+const EXPECTED_SURFACES = {
+  'sted-photostability': ['panel'],
+  'sted-pixel-nyquist': ['panel'],
+  'sted-mounting': ['describe'],
+  'confocal-pinhole': ['panel'],
+  'confocal-nyquist': ['panel'],
+  'confocal-sequential-scanning': ['panel'],
+  'widefield-thick-sample-blur': ['panel'],
+  'widefield-live-cell-strength': ['panel'],
+  'lightsheet-refractive-index-matching': ['describe'],
+  'lightsheet-data-volume': ['naming'],
+  'lightsheet-shadow-stripes': ['panel'],
+  'em-markers-are-contrast-agents': ['panel', 'naming'],
+  'em-replicates-often-dont-apply': ['design'],
+  'em-prep-affects-image-quality': ['describe'],
+  'raman-label-free-tradeoff': ['panel'],
+  'raman-laser-power-vs-damage': ['panel'],
+  'smallest-feature-pixel-size': ['panel'],
+};
+
+test('each real rule sits on the section it concerns', () => {
+  assert.deepEqual(Object.fromEntries(realAdvisorRaw.rules.map((r) => [r.id, r.surfaces])), EXPECTED_SURFACES);
+});
+
+test('the pixel-size note divides the feature size by 2.3', () => {
+  const { body } = realAdvisorRaw.rules.find((r) => r.id === 'smallest-feature-pixel-size');
+  assert.match(body, /feature size divided by 2\.3/);
+  assert.doesNotMatch(body, /2\.3x the feature size/);
+});
+
+test('a panel with no matching note says so; with no rules at all it stays hidden', () => {
+  const element = () => ({ children: [], textContent: '', appendChild(child) { this.children.push(child); } });
+  const previous = globalThis.document;
+  globalThis.document = { createElement: element };
+  try {
+    const { rules } = loadAdvisorRules(realAdvisorRaw);
+    const panel = createAdvicePanel(rules, 'design');
+    const [, caption, list] = panel.element.children;
+    panel.update(experimentWithModality('confocal'));
+    assert.equal(panel.element.hidden, false);
+    assert.equal(caption.textContent, 'No notes for this section with the current choices.');
+    assert.equal(list.children.length, 0);
+    panel.update(experimentWithModality('SEM'));
+    assert.match(caption.textContent, /unreviewed/);
+    assert.equal(list.children.length, 1);
+
+    const inert = createAdvicePanel([], 'design');
+    inert.update(experimentWithModality('SEM'));
+    assert.equal(inert.element.hidden, true);
+  } finally {
+    globalThis.document = previous;
   }
 });

@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "reviewStatus": "claude-drafted",
+  "note": "These pick-lists were drafted by Claude from general practice. They are generic rather than tied to any instrument, have not been reviewed by a specialist, and every list can be extended with your own items.",
+  "lists": {
+    "objective": {
+      "label": "Objective",
+      "items": ["4x", "10x", "20x", "40x", "60x", "63x", "100x"]
+    },
+    "lightSource": {
+      "label": "Light sources / laser lines",
+      "items": ["405 nm", "445 nm", "488 nm", "514 nm", "561 nm", "594 nm", "640 nm", "white-light laser", "tunable infrared (multiphoton)", "LED / lamp"]
+    },
+    "detector": {
+      "label": "Detectors",
+      "items": ["PMT", "GaAsP PMT", "hybrid detector (HyD)", "sCMOS camera", "EMCCD camera", "CCD camera", "spectral detector"]
+    },
+    "acceleratingVoltage": {
+      "label": "Accelerating voltage",
+      "items": ["1 kV", "2 kV", "5 kV", "10 kV", "15 kV", "20 kV", "30 kV", "80 kV", "120 kV", "200 kV", "300 kV"]
+    },
+    "electronDetector": {
+      "label": "Detectors / signals",
+      "items": ["secondary electron (SE)", "backscattered electron (BSE)", "in-lens", "STEM detector", "EDS / EDX", "camera (CCD / CMOS)", "direct electron detector"]
+    },
+    "coating": {
+      "label": "Coating",
+      "items": ["none", "gold", "gold-palladium", "platinum", "carbon", "iridium", "chromium"]
+    },
+    "probeMode": {
+      "label": "Imaging mode",
+      "items": ["contact", "tapping (intermittent contact)", "non-contact", "force-distance mapping", "force spectroscopy", "Kelvin probe (KPFM)", "conductive AFM", "magnetic force (MFM)"]
+    },
+    "probeTip": {
+      "label": "Probe / tip",
+      "items": ["silicon", "silicon nitride", "high-aspect-ratio", "colloidal probe", "conductive-coated", "magnetic-coated"]
+    },
+    "scanSize": {
+      "label": "Scan size",
+      "items": ["500 nm", "1 um", "5 um", "10 um", "50 um", "100 um"]
+    },
+    "environment": {
+      "label": "Environment",
+      "items": ["air", "liquid", "vacuum", "controlled atmosphere"]
+    },
+    "excitationWavelength": {
+      "label": "Excitation wavelength",
+      "items": ["532 nm", "633 nm", "785 nm", "1064 nm"]
+    },
+    "readout": {
+      "label": "Readout",
+      "items": ["Morphology / structure", "Size / shape", "Count / density", "Signal intensity / amount", "Localisation / co-localisation", "Change over time", "Surface topography / roughness", "Mechanical properties", "Composition / chemistry"]
+    }
+  }
+}

@@ -75,14 +75,36 @@ test('an error-severity issue anywhere fails the gate; the report still lists ev
 
 test('an ANSWERED-but-invalid field is an error that fails the gate', () => {
   const study = createDefaultStudy();
-  study.assays[0].naming = { fields: { ...study.assays[0].naming.fields, sample: 'bad sample!' } };
+  study.assays[0].naming = { fields: { ...study.assays[0].naming.fields, magnification: 'high power' } };
   const report = checkConformance(study, realKb(), NAMING_CONFIG, BASE_TEMPLATE);
   assert.equal(report.pass, false);
   const namingErrors = report.assays.flatMap((a) => a.issues).filter((i) => i.section === 'naming');
   // Plain-language message (engine/validation.js), not the internal profile
-  // key name -- check the field it's about and that it names a valid
-  // example, not the old 'sample_pattern' jargon a user wouldn't parse.
-  assert.ok(namingErrors.some((i) => i.severity === 'error' && i.field === 'sample' && /ABC01/.test(i.message)));
+  // key name -- check the field it's about and that it names a valid example.
+  assert.ok(namingErrors.some((i) => i.severity === 'error' && i.field === 'magnification' && /X63/.test(i.message)));
+});
+
+test('a sample ID in any lab\'s own format is accepted and does not block export', () => {
+  // The old rule accepted only three letters + two digits (ABC01), so Mouse12,
+  // M01 or Pat_0042 each refused every export.
+  for (const sample of ['ABC01', 'Mouse12', 'M01', 'Pat_0042', '12', 'KO-3', 'slide 2']) {
+    const study = emptyExperiment();
+    study.assays[0].acquisition.modality = 'AFM';
+    study.assays[0].naming = { fields: { sample, date: '2026-01-02', exptype: 'CT' } };
+    const report = checkConformance(study, realKb(), NAMING_CONFIG, BASE_TEMPLATE);
+    const sampleIssues = report.assays.flatMap((a) => a.issues).filter((i) => i.field === 'sample');
+    assert.deepEqual(sampleIssues, [], `${sample}: ${JSON.stringify(sampleIssues)}`);
+    assert.notEqual(report.readiness, 'blocked', sample);
+  }
+});
+
+test('a sample ID with nothing usable in a filename is still an error', () => {
+  const study = emptyExperiment();
+  study.assays[0].naming = { fields: { sample: '###', date: '2026-01-02', exptype: 'CT' } };
+  const report = checkConformance(study, realKb(), NAMING_CONFIG, BASE_TEMPLATE);
+  const sampleIssues = report.assays.flatMap((a) => a.issues).filter((i) => i.field === 'sample');
+  assert.ok(sampleIssues.some((i) => i.severity === 'error'), JSON.stringify(sampleIssues));
+  assert.equal(report.readiness, 'blocked');
 });
 
 test('the default study reports its visible date/sample placeholders for every assay', () => {
@@ -167,7 +189,7 @@ function panelIssuesFor(report, assayId) {
   return assay.issues.filter((i) => i.section === 'panel');
 }
 
-test('R4-01: a channels-only measurement and a markers-only measurement with the same 1nm-apart pair are BOTH readiness blocked, each with one panel issue naming both dyes', () => {
+test('R4-01: a channels-only measurement and a markers-only measurement with the same overlapping pair are BOTH readiness blocked, each with one panel issue naming both dyes', () => {
   const channelsAssay = {
     ...emptyAssay('channels-only'),
     panel: {
@@ -266,4 +288,60 @@ test('R4-04/R4-07: every issue in a two-measurement study carries assayId, assay
   const m2Ids = new Set(allIssues.filter((i) => i.assayId === 'm2').map((i) => i.assayLabel));
   assert.ok(m1Ids.has('Measurement one'));
   assert.ok(m2Ids.has('Measurement two'));
+});
+
+// --- spillover follows the technique (usesFluorescencePanel) -------------
+
+function overlapStudy(modality) {
+  const study = emptyExperiment();
+  study.assays[0].acquisition = { ...study.assays[0].acquisition, modality };
+  study.assays[0].naming = { fields: { markers: 'ALEXA488-FITC' } };
+  return checkConformance(study, realKb(), NAMING_CONFIG, BASE_TEMPLATE);
+}
+const panelIssuesOf = (report) => report.assays[0].issues.filter((i) => i.section === 'panel');
+
+test('a non-fluorescence technique emits no spillover issue and is not blocked by it', () => {
+  const report = overlapStudy('SEM');
+  assert.deepEqual(panelIssuesOf(report), []);
+  assert.notEqual(report.readiness, 'blocked');
+});
+
+test('the same markers under confocal, or with no technique chosen, still raise the spillover error', () => {
+  for (const modality of ['confocal', '']) {
+    const report = overlapStudy(modality);
+    assert.ok(panelIssuesOf(report).some((i) => i.severity === 'error' && /detection band/.test(i.message)), modality);
+    assert.equal(report.readiness, 'blocked', modality);
+  }
+});
+
+test('a pair separable by sequential acquisition adds no panel issue; an unseparable one blocks', () => {
+  const confocal = (markers) => {
+    const study = emptyExperiment();
+    study.assays[0].acquisition = { ...study.assays[0].acquisition, modality: 'confocal' };
+    study.assays[0].naming = { fields: { markers } };
+    return checkConformance(study, realKb(), NAMING_CONFIG, BASE_TEMPLATE);
+  };
+  const separable = confocal('PACIFIC ORANGE, AF555');
+  assert.deepEqual(panelIssuesOf(separable), []);
+  // Same readiness as the same study with a pair that does not overlap at all.
+  assert.equal(separable.readiness, confocal('AF488, AF568').readiness);
+  const clash = confocal('DRAQ5, AF647');
+  assert.deepEqual(panelIssuesOf(clash).map((i) => i.severity), ['error']);
+  assert.equal(clash.readiness, 'blocked');
+});
+
+test('blank measurement: labels and magnification are only "not answered" where they apply', () => {
+  const unanswered = (modality) => {
+    const experiment = emptyExperiment();
+    experiment.assays[0].acquisition.modality = modality;
+    const report = checkConformance(experiment, realKb(), NAMING_CONFIG, BASE_TEMPLATE);
+    return report.assays[0].issues
+      .filter((i) => i.field === 'markers' || i.field === 'magnification')
+      .map((i) => `${i.field}:${i.section}`)
+      .sort();
+  };
+  assert.deepEqual(unanswered('confocal'), ['magnification:incomplete', 'markers:incomplete']);
+  assert.deepEqual(unanswered('brightfield'), ['magnification:incomplete']);
+  assert.deepEqual(unanswered('AFM'), []);
+  assert.deepEqual(unanswered(''), []);
 });

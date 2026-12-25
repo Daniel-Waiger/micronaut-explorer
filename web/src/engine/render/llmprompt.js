@@ -30,12 +30,15 @@
 // produces -- one serialization, not two that could drift.
 
 import { renderJson } from './json.js';
+import { isBlockingSeverity } from '../conformance.js';
 
 const PREAMBLE = [
-  'You are reviewing a microscopy experiment plan produced by Micronaut Planner.',
-  'The JSON below is the complete plan: measurements, readouts, modality, design axes,',
-  'recommended controls (each with the reason it was recommended), the fluorophore',
-  'panel, and every planned filename.',
+  'You are reviewing an imaging or measurement experiment plan produced by Micronaut Planner.',
+  'The JSON below is the plan as entered: the study question and context,',
+  'measurements, readouts, modality, design axes, acquisition settings,',
+  'recommended controls (each with the reason it was recommended), the fluorophore panel',
+  'where the technique uses one, and every planned filename.',
+  'Anything not in it has not been decided or is not recorded by the planner.',
   'A measurement is one observation or analysis used to answer the study question; some disciplines call it an assay.',
   'For compatibility, the machine-readable JSON keeps its measurements under the "assays" key.',
   '',
@@ -44,11 +47,11 @@ const PREAMBLE = [
   '  filter set, an instrument setting, a control, or a citation.',
   '- If something needed to answer is missing from the JSON, say that it is missing',
   '  and name it. Do not fill the gap with a plausible-sounding default.',
-  '- The spectral values in this plan are drafted from common published references',
-  '  and are NOT yet reviewed by a microscopy specialist. Treat exact peak numbers',
+  '- Any spectral values in this plan are drafted from common published references',
+  '  and are NOT yet reviewed by a specialist. Treat exact peak numbers',
   '  as approximate, and say so if an answer depends on one.',
   '- This is a planning aid, not a validated instrument model. Real acquisition',
-  '  settings must be confirmed at the microscope.',
+  '  settings must be confirmed at the instrument.',
 ].join('\n');
 
 const DECISION_TIER_LABELS = {
@@ -60,6 +63,23 @@ const DECISION_TIER_LABELS = {
 
 const MAX_PROMPT_DECISIONS_PER_TIER = 8;
 
+function promptDecisionText(value) {
+  return typeof value === 'string' ? value.replace(/\s*[\r\n]+\s*/g, ' ').trim() : '';
+}
+
+// Map decisions carry `label` and `reason`; export-check items carry only a
+// `message`, which then stands as the whole line.
+function promptDecisionLine(item) {
+  const label = promptDecisionText(item?.label);
+  const reason = promptDecisionText(item?.reason);
+  if (label) return `- ${label}${reason ? ` -- ${reason}` : ''}`;
+  const text = promptDecisionText(item?.message) || reason;
+  // An export-check message does not say which measurement it is about, and
+  // the same message can repeat across measurements.
+  const where = promptDecisionText(item?.assayLabel);
+  return text ? `- ${where ? `${where}: ` : ''}${text}` : null;
+}
+
 // Turn the triage projection into a short, plainly-worded section. Bounded and
 // TOTAL: a malformed or absent triage simply contributes no section rather
 // than throwing inside a clipboard handler.
@@ -70,14 +90,12 @@ function renderOpenDecisions(decisions) {
     if (!group || !Array.isArray(group.items) || group.items.length === 0) continue;
     if (group.tier === 'later') continue; // Not worth a model's attention yet.
     const heading = DECISION_TIER_LABELS[group.tier] || 'Open decisions';
-    const items = group.items
-      .slice(0, MAX_PROMPT_DECISIONS_PER_TIER)
-      .map((item) => {
-        const label = typeof item?.label === 'string' && item.label.trim() ? item.label.trim() : null;
-        if (!label) return null;
-        const reason = typeof item?.reason === 'string' && item.reason.trim() ? ` -- ${item.reason.trim()}` : '';
-        return `- ${label}${reason}`;
-      })
+    // Blocking items go first and are never cut by the cap.
+    const blocking = group.items.filter((item) => isBlockingSeverity(item?.severity));
+    const rest = group.items.filter((item) => !isBlockingSeverity(item?.severity));
+    const items = [...blocking, ...rest]
+      .slice(0, Math.max(MAX_PROMPT_DECISIONS_PER_TIER, blocking.length))
+      .map(promptDecisionLine)
       .filter(Boolean);
     if (items.length === 0) continue;
     lines.push(`${heading}:`, ...items, '');
@@ -94,7 +112,7 @@ function renderOpenDecisions(decisions) {
 const SUGGESTED_QUESTIONS = [
   'What is missing from my controls for the claims this design could support?',
   'Is the replication structure adequate for the comparison I am actually making?',
-  'Which two channels in this panel are most likely to be confounded, and what would you change first?',
+  'Which acquisition setting or channel in this plan is most likely to confound the result, and what would you change first?',
   'If I could only run half of these conditions as a pilot, which half answers the most?',
 ];
 

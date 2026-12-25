@@ -5,7 +5,7 @@
   "rules": [
     {
       "id": "sted-photostability",
-      "surfaces": ["describe", "naming"],
+      "surfaces": ["panel"],
       "kind": "pitfall",
       "concept": "photobleaching",
       "title": "STED bleaches far faster than confocal -- pick dyes for photostability, not brightness",
@@ -15,7 +15,7 @@
     },
     {
       "id": "sted-pixel-nyquist",
-      "surfaces": ["design"],
+      "surfaces": ["panel"],
       "kind": "tip",
       "concept": "undersampling",
       "title": "Undersampling throws away the resolution STED is buying you",
@@ -35,7 +35,7 @@
     },
     {
       "id": "confocal-pinhole",
-      "surfaces": ["design"],
+      "surfaces": ["panel"],
       "kind": "tip",
       "concept": "optical sectioning",
       "title": "Opening the pinhole trades optical sectioning for signal -- state it deliberately",
@@ -45,7 +45,7 @@
     },
     {
       "id": "confocal-nyquist",
-      "surfaces": ["design"],
+      "surfaces": ["panel"],
       "kind": "tip",
       "concept": "undersampling",
       "title": "Check your pixel size against Nyquist sampling before you commit to a design",
@@ -55,17 +55,17 @@
     },
     {
       "id": "confocal-sequential-scanning",
-      "surfaces": ["design", "panel"],
+      "surfaces": ["panel"],
       "kind": "pitfall",
       "concept": "spectral spillover",
       "title": "Overlapping emission spectra need sequential scanning, not simultaneous",
-      "body": "Simultaneous multi-laser scanning is faster but lets bleed-through between channels with overlapping emission masquerade as real colocalization. This works for dyes that are separable by excitation; if excitation peaks are also close, scanning sequentially will not separate them and the excitation-proximity warning applies instead. If your markers' emission spectra overlap but their excitation peaks do not, scan sequentially, one laser line at a time.",
+      "body": "Simultaneous multi-laser scanning is faster but lets bleed-through between channels with overlapping emission masquerade as real colocalization. This works for dyes that are separable by excitation; if excitation peaks are also close, scanning sequentially will not separate them, and the spillover estimate on this page marks the pair as blocking instead. If your markers' emission spectra overlap but their excitation peaks do not, scan sequentially, one laser line at a time.",
       "when": { "in": ["acquisition.modality", ["confocal", "spinning-disk confocal"]] },
       "priority": 30
     },
     {
       "id": "widefield-thick-sample-blur",
-      "surfaces": ["describe"],
+      "surfaces": ["panel"],
       "kind": "pitfall",
       "concept": "out-of-focus blur",
       "title": "Widefield has no optical sectioning -- thick samples come out blurred",
@@ -75,7 +75,7 @@
     },
     {
       "id": "widefield-live-cell-strength",
-      "surfaces": ["describe"],
+      "surfaces": ["panel"],
       "kind": "tip",
       "concept": "phototoxicity",
       "title": "Widefield is often the RIGHT choice for dim or photosensitive live samples",
@@ -95,7 +95,7 @@
     },
     {
       "id": "lightsheet-data-volume",
-      "surfaces": ["design"],
+      "surfaces": ["naming"],
       "kind": "tip",
       "concept": "data volume",
       "title": "Light-sheet datasets are routinely hundreds of GB to TB per sample",
@@ -105,7 +105,7 @@
     },
     {
       "id": "lightsheet-shadow-stripes",
-      "surfaces": ["describe"],
+      "surfaces": ["panel"],
       "kind": "tip",
       "concept": "shadow striping",
       "title": "Single-sided illumination casts shadow stripes behind absorbing structures",
@@ -115,21 +115,21 @@
     },
     {
       "id": "em-markers-are-contrast-agents",
-      "surfaces": ["naming"],
+      "surfaces": ["panel", "naming"],
       "kind": "tip",
       "concept": "contrast agents",
-      "title": "For SEM/TEM, MARKERS means contrast agents, not fluorophores",
-      "body": "There is no fluorescence channel to name in electron microscopy. The MARKERS field is the right place for the contrast or staining agent instead -- uranyl acetate, osmium tetroxide, or immunogold, for example.",
+      "title": "For SEM/TEM, the labels field holds contrast agents",
+      "body": "There is no fluorescence channel to name in electron microscopy. The Labels / contrast field is the right place for the contrast or staining agent instead -- uranyl acetate, osmium tetroxide, or immunogold, for example.",
       "when": { "in": ["acquisition.modality", ["SEM", "TEM"]] },
       "priority": 10
     },
     {
       "id": "em-replicates-often-dont-apply",
-      "surfaces": ["design", "naming"],
+      "surfaces": ["design"],
       "kind": "tip",
       "concept": "replicate structure",
       "title": "SEM/TEM samples often don't have the usual biological/technical replicate structure",
-      "body": "Electron microscopy sample prep frequently produces one usable block or grid per condition rather than the parallel biological replicates a light-microscopy design assumes. Leave the replicate fields blank rather than forcing a count that doesn't reflect anything real.",
+      "body": "Electron microscopy sample prep frequently produces one usable block or grid per condition rather than the parallel biological replicates a light-microscopy design assumes. Where that is so, tick 'Replicates do not apply to this measurement' under the replicate fields in Samples & design rather than forcing a count that doesn't reflect anything real.",
       "when": { "in": ["acquisition.modality", ["SEM", "TEM"]] },
       "priority": 20
     },
@@ -145,7 +145,7 @@
     },
     {
       "id": "raman-label-free-tradeoff",
-      "surfaces": ["describe"],
+      "surfaces": ["panel"],
       "kind": "tip",
       "concept": "acquisition time",
       "title": "Raman is label-free, but that speed cost shows up in acquisition time",
@@ -155,7 +155,7 @@
     },
     {
       "id": "raman-laser-power-vs-damage",
-      "surfaces": ["design"],
+      "surfaces": ["panel"],
       "kind": "pitfall",
       "concept": "sample damage",
       "title": "Higher Raman laser power improves signal but risks local heating and sample damage",
@@ -165,11 +165,11 @@
     },
     {
       "id": "smallest-feature-pixel-size",
-      "surfaces": ["describe", "design"],
+      "surfaces": ["panel"],
       "kind": "tip",
       "concept": "undersampling",
       "title": "Set your pixel size from the smallest feature you need to resolve, not the other way around",
-      "body": "As a rule of thumb (not a strict requirement), sample at roughly 2 to 3 times finer than the smallest feature that matters -- Nyquist sampling. A common practical figure is about 2.3x the feature size, since the true optical resolution of a system is rarely known exactly at acquisition time. Undersampling throws away detail the optics can actually deliver; oversampling mostly costs storage and time. This is the same Nyquist pixel size confocal's own 'check your pixel size against Nyquist sampling' rule derives from numerical aperture and emission wavelength instead -- a feature-size estimate when you don't yet know your real resolving power, not a second, competing number.",
+      "body": "As a rule of thumb (not a strict requirement), sample at roughly 2 to 3 times finer than the smallest feature that matters -- Nyquist sampling. A common practical figure is a pixel size of about the feature size divided by 2.3 (at least 2.3 pixels across the smallest feature), since the true optical resolution of a system is rarely known exactly at acquisition time. Undersampling throws away detail the optics can actually deliver; oversampling mostly costs storage and time. This is the same Nyquist pixel size confocal's own 'check your pixel size against Nyquist sampling' rule derives from numerical aperture and emission wavelength instead -- a feature-size estimate when you don't yet know your real resolving power, not a second, competing number.",
       "when": { "exists": "acquisition.smallestFeatureNm" },
       "priority": 15
     }

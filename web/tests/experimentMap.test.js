@@ -1,6 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { buildExperimentMap } from '../src/engine/experimentMap.js';
+import { designReplicatesNotApplicable } from '../src/engine/conditions.js';
+import { decisionTriage } from '../src/engine/decisionTriage.js';
+import { measurementStatus } from '../src/engine/measurementStatus.js';
+import { buildStudyDocument } from '../src/engine/studydoc.js';
+import { BASE_TEMPLATE, NAMING_CONFIG } from '../src/engine/namingConfig.js';
+import { renderMarkdown } from '../src/engine/render/markdown.js';
+import { renderMermaid } from '../src/engine/render/mermaid.js';
+import { deriveWorkflowProgress } from '../src/engine/workflowProgress.js';
 import { createDefaultStudy } from '../src/core/defaultStudy.js';
 import { emptyExperiment } from '../src/core/schema.js';
 
@@ -230,4 +239,93 @@ test('TOTAL: malformed study and optional inputs never throw, are deterministic,
   assert.equal(map.measurements.length, 1);
   assert.ok(map.decisions.every((item) => item.measurementId !== 'missing'));
   assertRealRoutes(map);
+});
+
+// --- 'Replicates do not apply' as a recorded answer (T7) --------------------
+
+function semStudy(design = {}) {
+  const study = orient(createDefaultStudy());
+  const assay = study.assays[0];
+  defineMeasurement(assay, { modality: 'SEM', biologicalReplicates: null, technicalReplicates: null });
+  Object.assign(assay.design, design);
+  study.activeAssayId = assay.id;
+  return study;
+}
+
+function replicateDecision(study) {
+  const id = study.assays[0].id;
+  return buildExperimentMap(study).decisions.find((item) => item.id === `biological-replicates:${id}`);
+}
+
+function planStatus(study) {
+  const map = buildExperimentMap(study);
+  return measurementStatus(map.measurements[0], { decisions: decisionTriage(map) }).plan;
+}
+
+test('flag true with blank replicates answers the decision; false or missing does not', () => {
+  const flagged = semStudy({ replicatesNotApplicable: true });
+  const unflagged = semStudy({ replicatesNotApplicable: false });
+  const oldSave = semStudy();
+  delete oldSave.assays[0].design.replicatesNotApplicable;
+
+  assert.equal(replicateDecision(flagged), undefined);
+  assert.notEqual(planStatus(flagged), 'needs-decision');
+  for (const study of [unflagged, oldSave]) {
+    assert.equal(replicateDecision(study).state, 'missing');
+    assert.equal(planStatus(study), 'needs-decision');
+  }
+});
+
+test('flag true clears a "Decide later" provisional decision too', () => {
+  const study = semStudy({ replicatesNotApplicable: true });
+  study.provenance.skipped = [`biological-replicates:${study.assays[0].id}`];
+  assert.equal(replicateDecision(study), undefined);
+});
+
+test('a typed replicate count wins over the flag', () => {
+  for (const counts of [{ biologicalReplicates: 3 }, { technicalReplicates: 2 }]) {
+    const flagged = buildExperimentMap(semStudy({ replicatesNotApplicable: true, ...counts }));
+    const plain = buildExperimentMap(semStudy({ replicatesNotApplicable: false, ...counts }));
+    assert.deepEqual(flagged.decisions.map((d) => [d.id.split(':')[0], d.state]), plain.decisions.map((d) => [d.id.split(':')[0], d.state]));
+    assert.equal(flagged.measurements[0].replicatesNotApplicable, undefined);
+  }
+});
+
+test('unsetting the flag re-opens the decision (lesson 37)', () => {
+  const study = semStudy({ replicatesNotApplicable: true });
+  assert.equal(replicateDecision(study), undefined);
+  study.assays[0].design.replicatesNotApplicable = false;
+  assert.equal(replicateDecision(study).state, 'missing');
+});
+
+test('designReplicatesNotApplicable requires the flag and both counts blank', () => {
+  const yes = (design) => designReplicatesNotApplicable(design);
+  assert.equal(yes({ replicatesNotApplicable: true }), true);
+  assert.equal(yes({ replicatesNotApplicable: true, biologicalReplicates: null, technicalReplicates: '' }), true);
+  assert.equal(yes({ replicatesNotApplicable: true, biologicalReplicates: 0 }), false);
+  assert.equal(yes({ replicatesNotApplicable: true, technicalReplicates: 2 }), false);
+  assert.equal(yes({ replicatesNotApplicable: 'true' }), false);
+  assert.equal(yes({}), false);
+  assert.equal(yes(undefined), false);
+});
+
+test('the map measurement, study document, exports and design progress agree on "not applicable"', () => {
+  const flagged = semStudy({ replicatesNotApplicable: true });
+  const plain = semStudy({ replicatesNotApplicable: false });
+  assert.equal(buildExperimentMap(flagged).measurements[0].replicatesNotApplicable, true);
+
+  const flaggedDoc = buildStudyDocument(flagged, {}, NAMING_CONFIG, BASE_TEMPLATE);
+  const plainDoc = buildStudyDocument(plain, {}, NAMING_CONFIG, BASE_TEMPLATE);
+  assert.equal(flaggedDoc.assays[0].design.replicatesNotApplicable, true);
+  assert.equal('replicatesNotApplicable' in plainDoc.assays[0].design, false);
+  for (const render of [renderMarkdown, renderMermaid]) {
+    assert.match(render(flaggedDoc), /replicates(:\*\*)?:? not applicable/i);
+    assert.doesNotMatch(render(plainDoc), /not applicable/i);
+  }
+
+  const bare = emptyExperiment();
+  const designStepState = (study) => deriveWorkflowProgress(study).assays[0].steps.design.state;
+  assert.equal(designStepState(bare), 'not-started');
+  bare.assays[0].design.replicatesNotApplicable = true;
+  assert.equal(designStepState(bare), 'complete');
 });

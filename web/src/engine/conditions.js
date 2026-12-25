@@ -80,6 +80,20 @@ function effectiveReplicateCount(raw) {
 }
 
 /**
+ * True when the user recorded that replicates do not apply to this
+ * measurement. A typed replicate count always wins over the flag, so both
+ * counts must be blank. Old saves have no flag (undefined reads as false).
+ */
+export function designReplicatesNotApplicable(design) {
+  const blank = (value) => value === null || value === undefined || value === '';
+  return (
+    design?.replicatesNotApplicable === true &&
+    blank(design.biologicalReplicates) &&
+    blank(design.technicalReplicates)
+  );
+}
+
+/**
  * Total row count a design would expand to, without building any rows.
  *
  * `{ includeTechnicalReplicates }` (default true) controls whether the

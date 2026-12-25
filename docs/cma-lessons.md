@@ -1,7 +1,8 @@
 # CMA pipeline lessons
 
-Maintained by the **cma-learner** stage after each execute run. (2026-09-12: lessons 52–56 added
-after the app-review remediation run; 45/46/47 strengthened with new sightings.) Planner, executor
+Maintained by the **cma-learner** stage after each execute run. (2026-12-25: lessons 57–60 added
+after the technique-neutral lists and spillover runs; 2026-09-12: lessons 52–56 added after the app-review
+remediation run; 45/46/47 strengthened with new sightings.) Planner, executor
 and verifier agents MUST read this file before starting work and apply it. Keep it
 readable in one pass (~150 lines for A–D, ~40 for E): the learner merges/dedupes
 rather than appending, adds "seen N×" to recurring lessons, and deletes lessons that
@@ -394,6 +395,44 @@ Format per lesson: **practice — evidence — why it matters.**
     `body` for a fix that the stub test proved correct; an export click hung the CDP session on a
     needs-review confirm until `window.confirm = () => true` was injected. — A live probe that
     cannot observe the property under test is not a negative result, it is no result.
+
+57. **A tolerant resolver in front of exact-match rules is two code paths for one fact: normalise
+    at the WRITE, not at each read.** — 2026-12-25: `resolveTechnique` matched a typed modality
+    case-insensitively, so "Confocal" got the right family, sections and lists -- while
+    advisor.json and stages.json compare the stored text exactly, so every confocal tip silently
+    vanished. All 14 executor tasks passed; only the reviewer's "type it instead of picking it"
+    probe found it. Fixed by storing the list's own spelling on commit (`canonicalListValue`). —
+    Lesson 49 one level down: the second path here was DATA (kb rules), which no code grep for
+    "who else reads this" turns up. When a task adds lenient matching, grep the knowledge packs
+    for exact comparisons against the same field.
+58. **A spec that derives one value from another must say WHEN the source stops applying.** —
+    2026-12-25: the plan said "magnification = the normalised objective when the box is blank".
+    The executor built exactly that, and a measurement switched from confocal to AFM kept
+    `_X10_` in its filename from the objective it no longer showed. Two later executors noticed
+    it in their own live checks and reported it rather than patching a file they did not own
+    (correct). — A spec-mandated defect (lesson 30). For every "fill X from Y" in a plan, write
+    the retirement condition next to it; hidden state that still drives output is the same bug
+    class as lesson 37's "what clears it?".
+59. **In a single-file build, `document.body.textContent` includes the whole inlined script and
+    knowledge pack: every "does the page say X" check is true.** — 2026-12-25: a review probe
+    reported "not recognized" and "heat-killed" on a page that showed neither; both strings
+    were in the bundled source. Read `#app` (or use `innerText`, remembering CSS uppercases
+    headings). — A vacuous pass in the verifier itself (lesson 20). Also seen this run:
+    file-disjoint Sonnet tasks ran two or three at a time in one working tree, 14/14 first try,
+    with each prompt naming the files the other agents held and a "wait 60 s and re-run" rule
+    for foreign test failures.
+
+60. **A test that compares a file with `git show HEAD` proves one diff once; after the commit it
+    compares the tree with itself. Use it during the task, then delete it.** — 2026-12-25: three
+    executors each added an "only these keys changed vs HEAD" test for advisor.json. They did
+    their job as fail-before evidence, then (a) passed vacuously in CI forever and (b) failed
+    for every later legitimate edit until it was committed, including the next executor's --
+    who had to widen someone else's test to proceed. The orchestrator removed two; a table
+    test pinning each rule's surfaces stayed, because it states an intended fact. — Lesson 9's
+    HEAD-vs-tree comparison is a VERIFICATION STEP, not a regression test. Same run, lesson 40
+    again: the plan's own acceptance case ("GFP 500/20 + YFP 545/20 clears the flag") was the
+    orchestrator's hand estimate and was wrong by one percentage point (20.9 % against a 20 %
+    threshold); the executor ran the formula, kept it, and published the deviation.
 
 ## E. This repo's invariants (microscopy-naming-assistant)
 

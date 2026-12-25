@@ -21,14 +21,18 @@ export const MAX_PATH_LENGTH = 260;
 export const DEFAULT_PROFILE = {
   allowedExperimentTypes: [],
   allowedMarkers: [],
-  // Any three-letter acronym + two digits (00-99): 100 IDs per acronym,
-  // covering whatever lab/project shorthand the sample actually uses --
-  // '^E\d{2}$' (the old pattern) accepted ONLY the single letter E, which
-  // rejected every other lab's acronym outright and even flagged the
-  // NAMING_CONFIG default sentinel 'UNKNOWN' as an invalid sample. See
-  // docs/plans/planner-web -- zen-planner, Phase 0.
-  samplePattern: '^[A-Za-z]{3}\\d{2}$',
-  magnificationPattern: '^X\\d{2,3}$',
+  // Any sample ID a lab actually uses. The value checked here is the
+  // FINALIZED filename token (engine/naming.js has already upper-cased it,
+  // turned spaces into '_' and dropped characters that are unsafe in a
+  // filename), so this pattern only asks for "at least one filename-safe
+  // character". Earlier patterns encoded one lab's convention -- first
+  // '^E\d{2}$', then three letters + two digits -- and, because a mismatch is
+  // an error, refused every export for IDs like Mouse12, M01 or Pat_0042.
+  // A sample ID with NOTHING usable in a filename ('###') is still an error,
+  // raised by naming.js's sanitizationLossIssue, not by this pattern. A
+  // stricter per-lab pattern can still be supplied in a custom profile.
+  samplePattern: '^[A-Za-z0-9_-]+$',
+  magnificationPattern: '^X\\d{1,6}(P\\d{1,3})?$',
   notesPattern: '^[A-Za-z0-9_-]+$',
   unknownMarkerPolicy: 'warn',
 };
@@ -127,37 +131,35 @@ export function validateFields(fields, profile) {
     );
   }
 
-  // Each of these three messages leads with what the value should look like
-  // in plain terms (safe to state directly: DEFAULT_PROFILE below is the
-  // ONLY profile this app ever constructs, so "sample" always means this
-  // exact XYZ## shape in practice) and keeps the regex afterward only as a
-  // technical reference, not as the primary explanation -- a researcher
-  // hitting this error needs "use ABC01, not UNKNOWN", not a pattern to
-  // decode themselves.
+  // The magnification and notes messages lead with what the value should
+  // look like in plain terms and keep the regex afterward only as a technical
+  // reference. The sample message cannot name a shape: DEFAULT_PROFILE accepts
+  // any filename-safe ID, so it can only fire for a stricter custom profile,
+  // whose shape this module does not know.
   //
   // 'UNKNOWN' (NAMING_CONFIG's own default sentinel, ui/steps/naming.js) is
   // deliberately NOT validated here: only a value the user actually typed
   // is checked, so the placeholder default is never flagged as an error
-  // before the user has entered anything.
+  // before the user has entered anything. Magnification follows the same rule.
   const sample = String(fields.sample ?? '');
   if (sample && sample !== 'UNKNOWN' && !compileFullMatch(profile.samplePattern).test(sample)) {
     issues.push(
       validationIssue(
         'sample',
-        `'${sample}' isn't a valid sample ID -- it should be a three-letter code followed by two ` +
-          `digits, like ABC01 or XYZ12. (Expected pattern: ${profile.samplePattern})`,
+        `'${sample}' doesn't match the sample-ID format set for this study. ` +
+          `(Expected pattern: ${profile.samplePattern})`,
         'error'
       )
     );
   }
 
   const magnification = String(fields.magnification ?? '');
-  if (magnification && !compileFullMatch(profile.magnificationPattern).test(magnification)) {
+  if (magnification && magnification !== 'UNKNOWN' && !compileFullMatch(profile.magnificationPattern).test(magnification)) {
     issues.push(
       validationIssue(
         'magnification',
         `'${magnification}' isn't a valid magnification -- it should be the letter X followed by ` +
-          `2-3 digits, like X40 or X100. (Expected pattern: ${profile.magnificationPattern})`,
+          `the number, like X63 or X20000. (Expected pattern: ${profile.magnificationPattern})`,
         'error'
       )
     );

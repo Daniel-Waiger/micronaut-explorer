@@ -4,32 +4,32 @@
     {
       "id": "idea",
       "order": 10,
-      "title": "Idea & feasibility",
-      "body": "State the research question in one sentence, name the readout you are actually measuring (viability, cytoskeleton, ROS, migration -- whatever it is for this assay), and identify one modality you could reasonably run tomorrow, on equipment you already have access to. Everything below builds on committing to those three things first."
+      "title": "Question and feasibility",
+      "body": "State the research question in one sentence, name what you will actually measure, and identify one technique you could reasonably run soon on equipment you already have access to. Everything below builds on committing to those three things first."
     },
     {
       "id": "pilot",
       "order": 20,
-      "title": "Pilot on the simplest sufficient scope",
-      "body": "Run a small pilot (n=1-2) on the cheapest, simplest microscope that can plausibly answer the question, before booking time on an advanced or shared instrument. A pilot's job is to catch a broken protocol or a wrong assumption while it is still cheap to fix."
+      "title": "Pilot on the simplest sufficient setup",
+      "body": "Run a small pilot on the simplest instrument that can plausibly answer the question, before booking time on a specialised or shared one. A pilot's job is to catch a broken protocol or a wrong assumption while it is still cheap to fix. One or two samples are enough for that; they are not enough to estimate variability."
     },
     {
       "id": "validate-controls",
       "order": 30,
-      "title": "Validate your controls",
-      "body": "Run every control this assay needs (see the Controls section above) on the pilot samples, and confirm each one behaves as expected -- a heat-killed control should read as dead, an isotype control should read as background -- before spending time imaging the full sample set. A control that fails to behave as expected invalidates every sample imaged before it is fixed."
+      "title": "Check that your controls behave",
+      "body": "Run every control this measurement needs (listed under Controls for each measurement) on the pilot samples, and confirm each one gives the result it should -- a negative control should read as background, a positive control as clear signal -- before acquiring the full sample set. A control that does not behave as expected undermines every sample acquired before it is fixed."
     },
     {
       "id": "acquisition-settings",
       "order": 40,
-      "title": "Fix acquisition settings & power the design",
-      "body": "Lock exposure, gain, laser power, and pinhole size from the pilot data, then keep them fixed for every subsequent acquisition -- changing settings mid-study makes samples incomparable. Use the pilot's own variance to judge whether the planned number of biological replicates is enough to see the effect you are looking for, before committing to the full n."
+      "title": "Fix acquisition settings and check the design",
+      "body": "Decide the acquisition settings that change the measured signal -- for example exposure and gain, beam voltage and current, or setpoint and scan rate -- from the pilot, then keep them fixed for every later acquisition; changing them mid-study makes samples incomparable. Before committing to the full study, check that the planned number of independent replicates is enough to see the effect you expect; if you have no estimate of variability yet, plan a slightly larger pilot to get one."
     },
     {
       "id": "advanced-modality",
       "order": 50,
-      "title": "Move to advanced or specialized microscopy",
-      "body": "Once the pilot, the controls, and the acquisition settings are all locked, move to the advanced or specialized modality the study actually calls for (STED, light-sheet, EM) if one is needed -- not before, since advanced-instrument time is the most expensive place to discover a protocol problem."
+      "title": "Scale up, or move to a specialised instrument",
+      "body": "Once the pilot, the controls and the acquisition settings are settled, run the full study -- on a specialised or shared instrument if the question needs one. Do not move there earlier: instrument time is the most expensive place to discover a protocol problem."
     }
   ],
   "rules": [

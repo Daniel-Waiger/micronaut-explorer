@@ -118,7 +118,7 @@ function buildDiagramSvg(layout) {
 
 function readoutLine(readout) {
   if (readout.state === 'known') return `Readout: ${readout.label}`;
-  if (readout.state === 'unrecognized') return `Readout: "${readout.text}" (not recognized yet)`;
+  if (readout.state === 'unrecognized') return `Readout: ${readout.text}`;
   return 'Readout: not answered yet';
 }
 
@@ -128,6 +128,7 @@ function designLine(design) {
   for (const factor of design.factors) parts.push(`${factor.name}: ${factor.levels.join(', ')}`);
   if (design.biologicalReplicates) parts.push(`${design.biologicalReplicates} bio rep(s)`);
   if (design.technicalReplicates) parts.push(`${design.technicalReplicates} tech rep(s)`);
+  if (design.replicatesNotApplicable) parts.push('replicates not applicable');
   const base = parts.length > 0 ? parts.join(' · ') : 'no design axes set yet';
   return `${design.conditionCount} planned row(s) — ${base}`;
 }
@@ -296,9 +297,9 @@ function renderReviewDecisionGroups(parent, triage, navigateDecision) {
 
 const FIELD_LABELS = {
   date: 'Acquisition date',
-  modality: 'Imaging modality',
+  modality: 'Modality',
   exptype: 'Experiment type',
-  markers: 'Markers',
+  markers: 'Labels / contrast',
   magnification: 'Magnification',
   sample: 'Sample ID',
   group: 'Experimental group',
@@ -404,6 +405,11 @@ function renderControlsNode(parent, controls) {
       list.appendChild(li);
     }
     box.appendChild(list);
+  } else if (controls.panelMessage) {
+    const note = document.createElement('p');
+    note.className = 'overview-controls-empty';
+    note.textContent = controls.panelMessage;
+    box.appendChild(note);
   }
 
   const readoutLabel = document.createElement('div');
@@ -440,7 +446,7 @@ function renderLadderNode(parent, ladder) {
 
   const heading = document.createElement('div');
   heading.className = 'overview-node-title';
-  heading.textContent = 'How to run this study';
+  heading.textContent = 'Before the full study: a general checklist';
   box.appendChild(heading);
 
   const ol = document.createElement('ol');
@@ -526,6 +532,14 @@ function renderAssayNode(parent, assay, onDownloadBenchCard) {
 
   appendLabeledNode(box, 'overview-node', readoutLine(assay.readout));
   appendLabeledNode(box, 'overview-node', `Modality: ${assay.modality || 'not answered yet'}`);
+  // The family is what decided which settings and checks apply, so Review
+  // states it next to the modality, as the Markdown and bench card do.
+  if (assay.acquisition && assay.acquisition.familyLabel) {
+    appendLabeledNode(box, 'overview-node', `Family: ${assay.acquisition.familyLabel}`);
+  }
+  for (const setting of (assay.acquisition && assay.acquisition.settings) || []) {
+    appendLabeledNode(box, 'overview-node', `${setting.label}: ${setting.value}`);
+  }
   const specimenBits = [assay.specimen.organism, assay.specimen.sampleType, assay.specimen.preparation].filter(Boolean);
   if (specimenBits.length > 0) {
     appendLabeledNode(box, 'overview-node', `Specimen: ${specimenBits.join(', ')}`);

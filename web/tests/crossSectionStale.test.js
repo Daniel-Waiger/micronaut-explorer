@@ -105,7 +105,7 @@ test('R6-01: markers typed on Data plan do not refresh the Acquisition colour pa
   const { stub, store, main } = mount();
   try {
     const acq = section(main, 'panel');
-    assert.match(acq.textContent, /No markers entered yet/, 'precondition: panel starts empty');
+    assert.match(acq.textContent, /No labels entered yet/, 'precondition: panel starts empty');
 
     const input = markersInput(main);
     assert.ok(input, 'found the markers field in the Data plan section');
@@ -120,8 +120,8 @@ test('R6-01: markers typed on Data plan do not refresh the Acquisition colour pa
     const acqNow = section(main, 'panel');
     assert.doesNotMatch(
       acqNow.textContent,
-      /No markers entered yet/,
-      'BUG: Acquisition still shows "No markers entered yet" after markers were entered on the same page'
+      /No labels entered yet/,
+      'BUG: Acquisition still shows "No labels entered yet" after markers were entered on the same page'
     );
   } finally {
     stub.restore();

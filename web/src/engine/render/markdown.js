@@ -17,16 +17,61 @@ function heading(level, text) {
   return `${'#'.repeat(level)} ${text}`;
 }
 
+/**
+ * Free text for the study-context lines and the Research brief: reads as
+ * typed, but cannot open a heading, table, code fence or HTML block.
+ * Leading indentation is dropped (four spaces would start a code block).
+ */
+function markdownPlainText(value) {
+  return value
+    .split(/\r\n|\r|\n/)
+    .map((line) =>
+      line
+        .trimStart()
+        // '#' headings and code fences, also behind quote or list markers.
+        .replace(/^((?:(?:>|[*+-]\s|\d+[.)]\s)\s*)*)(#|```|~~~)/, '$1\\$2')
+        // A line of only '=' or '-' turns the line above into a heading.
+        .replace(/^((?:[>*+]\s*)*)([=-][=\s-]*)$/, '$1\\$2')
+        // Table cells and HTML tags. Doubling keeps the user's own backslashes.
+        .replace(/(\\*)(\||<(?=[A-Za-z!/?]))/g, '$1$1\\$2')
+    )
+    .join('\n');
+}
+
+/** The study-level context block; nothing at all for fields left empty. */
+function studyContextSections(study) {
+  const sections = [];
+  for (const [label, value] of [
+    ['System or material', study.system],
+    ['Experimental unit', study.experimentalUnit],
+    ['Comparison', study.comparisonLabel],
+  ]) {
+    if (value) sections.push(`**${label}:** ${markdownPlainText(value).replace(/\n+/g, ' ')}`);
+  }
+  if (study.narrative) sections.push(heading(2, 'Research brief'), markdownPlainText(study.narrative));
+  return sections;
+}
+
 function bulletList(items) {
   return items.map((item) => `- ${item}`).join('\n');
 }
 
 function readoutSection(readout) {
   if (readout.state === 'known') return `**Readout:** ${readout.label}`;
-  if (readout.state === 'unrecognized') {
-    return `**Readout:** "${readout.text}" -- not a readout this app recognizes yet; controls for it are yours to specify.`;
-  }
+  if (readout.state === 'unrecognized') return `**Readout:** ${readout.text}`;
   return '**Readout:** not answered yet.';
+}
+
+/** Family and settings blocks for one measurement; none when there is nothing to show. */
+function acquisitionSections(acquisition) {
+  const sections = [];
+  if (!acquisition) return sections;
+  if (acquisition.familyLabel) sections.push(`**Family:** ${acquisition.familyLabel}`);
+  if (acquisition.settings.length > 0) {
+    const bullets = bulletList(acquisition.settings.map((s) => `${s.label}: ${s.value}`));
+    sections.push(`**Acquisition settings:**\n${bullets}`);
+  }
+  return sections;
 }
 
 function designSection(design) {
@@ -38,6 +83,7 @@ function designSection(design) {
   }
   if (design.biologicalReplicates) lines.push(`- Biological replicates: ${design.biologicalReplicates}`);
   if (design.technicalReplicates) lines.push(`- Technical replicates: ${design.technicalReplicates}`);
+  if (design.replicatesNotApplicable) lines.push('- Replicates: not applicable');
   if (design.issues.length > 0) {
     lines.push('- **Samples & design issues:**');
     for (const issue of design.issues) lines.push(`  - (${issue.severity}) ${issue.field}: ${issue.message}`);
@@ -61,6 +107,8 @@ function controlsSection(controls) {
   if (controls.panel.length > 0) {
     lines.push('- Panel-derived:');
     for (const c of controls.panel) lines.push(`  - **${c.title}** -- ${c.why}`);
+  } else if (controls.panelMessage) {
+    lines.push(`- Panel-derived: ${controls.panelMessage}`);
   }
   lines.push('- Readout-specific:');
   if (controls.readout.length > 0) {
@@ -115,6 +163,7 @@ export function renderMarkdown(doc) {
     sections.push(heading(2, 'Research question'));
     sections.push(doc.study.researchQuestion);
   }
+  sections.push(...studyContextSections(doc.study));
   sections.push(heading(2, 'Study diagram'));
   sections.push('```mermaid\n' + renderMermaid(doc) + '\n```');
 
@@ -126,13 +175,14 @@ export function renderMarkdown(doc) {
   // Rendered ONCE for the whole study, not per assay -- see studydoc.js's
   // stageNotes comment. Assay-specific extras follow inside each assay's
   // own section below.
-  sections.push(heading(2, 'How to run this study'));
+  sections.push(heading(2, 'Before the full study: a general checklist'));
   sections.push(ladderSection(doc.ladder));
 
   for (const assay of doc.assays) {
     sections.push(heading(2, `Measurement ${assay.index}: ${assay.label}`));
     sections.push(readoutSection(assay.readout));
     sections.push(`**Modality:** ${assay.modality || 'not answered yet'}`);
+    sections.push(...acquisitionSections(assay.acquisition));
     const specimenBits = [assay.specimen.organism, assay.specimen.sampleType, assay.specimen.preparation].filter(Boolean);
     if (specimenBits.length > 0) sections.push(`**Specimen:** ${specimenBits.join(', ')}`);
 

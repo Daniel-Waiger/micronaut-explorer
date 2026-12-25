@@ -9,6 +9,77 @@ that existing history, not a scheme that was tracked from day one.
 
 ## [Unreleased]
 
+### Added
+- The modality list is grouped by family: fluorescence light, label-free
+  light, electron, scanning probe, and spectroscopy / chemical imaging. AFM,
+  STM, brightfield, phase contrast, DIC, cryo-EM, FIB-SEM, FTIR imaging and
+  others are new entries. A modality you type yourself asks for its
+  **Modality family**, and is treated as "Other" until you choose one.
+- Acquisition settings are picked from built-in lists, shown for the family of
+  the chosen modality: objective, light sources, detectors, accelerating
+  voltage, coating, imaging mode, probe, scan size, environment, excitation
+  wavelength. **Add your own…** extends a list. Light sources and detectors
+  are checkbox groups. Added items are saved with the study, appear under
+  "Your items" in every measurement, and are removed under **Settings > Your
+  list items**. Removing one does not change answers that already use it.
+- **Replicates do not apply to this measurement** can be ticked, and is
+  recorded as an answer instead of staying an open decision.
+- Review, the Markdown export, the bench card and the JSON export show each
+  measurement's technique family and acquisition settings.
+- The list contents are drafted and have not been reviewed by a specialist
+  (`kb/optionLists.json`, `reviewStatus: "claude-drafted"`). They are generic,
+  not tied to any instrument.
+
+### Changed
+- Acquisition asks for the modality first.
+- The fluorophore, spectral view and panel assembly sections, the spillover
+  check, and the stain/label control suggestions apply only to fluorescence
+  measurements. Saved channels are kept when the modality changes. A
+  measurement with no modality chosen but with labels or channels keeps these
+  checks, as before.
+- The "Markers" question is now **Labels / contrast**.
+- Filename tokens for labels and magnification are required only where they
+  apply. Label-free light microscopy does not require labels. Electron,
+  scanning probe, spectroscopy, other and not-yet-chosen techniques require
+  neither.
+- Magnification is taken from the chosen objective when the magnification box
+  is blank. Typed values are normalised (63x -> X63, 2.5x -> X2P5, 20,000x ->
+  X20000). The accepted form is now X plus 1-6 digits, with an optional
+  P-decimal.
+- The readout list is generic and can be extended. A readout with no specific
+  control suggestions is shown as typed and is no longer labelled "not
+  recognized".
+- The general checklist on Review, help text and schedule labels no longer
+  assume fluorescence light microscopy.
+- The sample ID no longer has to be three letters followed by two digits.
+  Any ID your lab uses is accepted (`M01`, `Mouse12`, `KO-3`). Letters, digits
+  and hyphens are kept; spaces become underscores and other characters are
+  dropped from the filename. An ID with nothing usable in a filename is still
+  an error.
+- The spillover check is now an estimate per dye pair: the share of the light
+  in one dye's detection band that would come from the other dye at equal
+  brightness, from schematic curves and the detection filters entered per
+  channel (a 30 nm band on the emission peak when none is entered). Under
+  20 %: no flag. 20 % or more with excitation peaks at least 50 nm apart: a
+  note that acquiring one channel at a time should separate them. 20 % or
+  more with excitation peaks closer than that: blocks export unless
+  acknowledged ("spectral unmixing" is a new reason). It replaces the two
+  peak-distance tests (25 nm emission, 20 nm excitation). Both numbers are
+  drafted and unreviewed. Examples: Pacific Orange + Alexa 555 no longer
+  blocks; DRAQ5 + Alexa 647 now does; entering separating filters clears a
+  flag.
+- Advice notes match the technique whatever its spelling, and sit in the
+  section they concern (optics in Acquisition, data volume in the Data plan,
+  replicates in Samples & design).
+- The Study map's readout boxes suggest the readout list.
+- Markdown and JSON exports include the system or material, experimental
+  unit, comparison and the Research brief text. The "copy prompt for your own
+  LLM" text lists blocking export checks.
+- A decimal point dropped from a group or factor label (`0.5 uM` written as
+  `05UM`) is warned about.
+- The empty-groups hint on Samples & design follows the Study map's
+  comparison choice.
+
 ## [0.21.0] - 2026-09-12
 
 ### Added

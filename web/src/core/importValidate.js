@@ -47,6 +47,7 @@
 
 import { TAG_TIERS } from './provenance.js';
 import { emptyAssay } from './assay.js';
+import { normalizeCustomOptions } from './customOptions.js';
 
 function isPlainObject(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -244,7 +245,13 @@ export function validateImportedExperiment(migrated) {
   };
 
   return {
-    experiment: { ...migrated, assays: sanitizedAssays, activeAssayId, provenance },
+    experiment: {
+      ...migrated,
+      assays: sanitizedAssays,
+      activeAssayId,
+      provenance,
+      customOptions: normalizeCustomOptions(migrated.customOptions),
+    },
     issues,
   };
 }

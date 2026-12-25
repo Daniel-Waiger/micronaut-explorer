@@ -1,6 +1,6 @@
 // The color panel (qualitative spectral-spillover advisor): a loader for
 // web/kb/spectra.json, a five-state resolver from a free-text markers field
-// to spectral data, and a pairwise peak-proximity evaluator.
+// to spectral data, and a pairwise spillover estimate.
 //
 // Mirrors engine/controls.js's loader discipline deliberately: an explicit
 // whitelist per entry, never a spread of the raw JSON, so a new/misspelled
@@ -8,12 +8,12 @@
 // -- see advisor.js's own header for why (this project has shipped the
 // opposite failure once already).
 //
-// QUALITATIVE, NOT AN INTEGRAL: the pairwise check below is peak-proximity
-// on two numbers (excitation/emission peak nanometers), not a real spectral-
-// overlap-integral over excitation/emission curves. See
-// docs/plans/planner-web-color-panel.md, Decision 2, for why proximity was
-// chosen and why the thresholds live in the KB as data rather than as
-// engine constants.
+// AN ESTIMATE, NOT A MEASUREMENT: the pairwise check below integrates the
+// same SCHEMATIC bell curves the Spectral view draws (engine/spectralView.js)
+// over each channel's detection band, and reads the excitation-peak gap to say
+// whether one-channel-at-a-time acquisition would help. Brightness, detector
+// and modality are not modelled. The two thresholds live in the KB as data
+// rather than as engine constants.
 //
 // Five-state resolution (Decision 5, same plan doc), never a boolean
 // known/unknown -- mirrors controls.js's readoutState never-silent
@@ -49,6 +49,7 @@
 import { splitMarkers } from './validation.js';
 import { kbMarker } from '../core/kb.js';
 import { normalizeChannels, channelSpectralField, spilloverPairKey, fluorophoreEntryId } from './panelAssembly.js';
+import { spectralViewIntensityAt } from './spectralView.js';
 
 export const SPECTRAL_STATES = [
   'unrecognized',
@@ -82,8 +83,10 @@ const NO_MARKERS_SENTINELS = new Set([
 ]);
 
 const DEFAULT_REVIEW_STATUS = 'claude-drafted';
-const DEFAULT_EMISSION_PROXIMITY_NM = 25;
-const DEFAULT_EXCITATION_PROXIMITY_NM = 20;
+const DEFAULT_BLEED_SHARE_FLAG = 0.2;
+const DEFAULT_EXCITATION_SEPARABLE_NM = 50;
+const MIN_EXCITATION_SEPARABLE_NM = 1;
+const MAX_EXCITATION_SEPARABLE_NM = 300;
 const SPECTRAL_VIEW_DEFAULT_EMISSION_FWHM_NM = 50;
 const SPECTRAL_VIEW_MIN_FWHM_NM = 5;
 const SPECTRAL_VIEW_MAX_FWHM_NM = 300;
@@ -145,6 +148,14 @@ const KNOWN_FLUOROPHORE_KEYS = new Set([
   'note',
 ]);
 const KNOWN_VARIANT_KEYS = new Set(['excitationPeakNm', 'emissionPeakNm', 'emissionFwhmNm']);
+
+function isValidBleedShare(value) {
+  return typeof value === 'number' && value > 0 && value < 1;
+}
+
+function isValidExcitationSeparable(value) {
+  return typeof value === 'number' && value >= MIN_EXCITATION_SEPARABLE_NM && value <= MAX_EXCITATION_SEPARABLE_NM;
+}
 
 function spectraIssue(field, message) {
   return { field, message, severity: 'error' };
@@ -295,17 +306,22 @@ export function loadSpectraKb(raw) {
   const rawOverlapRules =
     source.overlapRules && typeof source.overlapRules === 'object' && !Array.isArray(source.overlapRules) ? source.overlapRules : {};
 
-  const emissionProximityNm =
-    typeof rawOverlapRules.emissionProximityNm === 'number' ? rawOverlapRules.emissionProximityNm : DEFAULT_EMISSION_PROXIMITY_NM;
-  if (typeof rawOverlapRules.emissionProximityNm !== 'number') {
-    issues.push(spectraIssue('overlapRules', `overlapRules.emissionProximityNm is missing/non-numeric -- defaulting to ${emissionProximityNm}`));
+  // Both thresholds are reported when missing or invalid. Keys from older
+  // packs (the two peak-proximity numbers) are simply ignored.
+  const validBleedShare = isValidBleedShare(rawOverlapRules.bleedShareFlag);
+  const bleedShareFlag = validBleedShare ? rawOverlapRules.bleedShareFlag : DEFAULT_BLEED_SHARE_FLAG;
+  if (!validBleedShare) {
+    issues.push(spectraIssue('overlapRules', `overlapRules.bleedShareFlag must be a number above 0 and below 1 -- defaulting to ${bleedShareFlag}`));
   }
 
-  const excitationProximityNm =
-    typeof rawOverlapRules.excitationProximityNm === 'number' ? rawOverlapRules.excitationProximityNm : DEFAULT_EXCITATION_PROXIMITY_NM;
-  if (typeof rawOverlapRules.excitationProximityNm !== 'number') {
+  const validExcitationSeparable = isValidExcitationSeparable(rawOverlapRules.excitationSeparableNm);
+  const excitationSeparableNm = validExcitationSeparable ? rawOverlapRules.excitationSeparableNm : DEFAULT_EXCITATION_SEPARABLE_NM;
+  if (!validExcitationSeparable) {
     issues.push(
-      spectraIssue('overlapRules', `overlapRules.excitationProximityNm is missing/non-numeric -- defaulting to ${excitationProximityNm}`)
+      spectraIssue(
+        'overlapRules',
+        `overlapRules.excitationSeparableNm must be ${MIN_EXCITATION_SEPARABLE_NM}-${MAX_EXCITATION_SEPARABLE_NM} nm -- defaulting to ${excitationSeparableNm}`
+      )
     );
   }
 
@@ -358,8 +374,8 @@ export function loadSpectraKb(raw) {
   return {
     fluorophores,
     overlapRules: {
-      emissionProximityNm,
-      excitationProximityNm,
+      bleedShareFlag,
+      excitationSeparableNm,
       schematicEmissionFwhmNm,
       filterBandDefaultNm,
       reviewStatus: overlapReviewStatus,
@@ -576,8 +592,10 @@ export function resolvePanel(markersFieldText, markerIndex, markersKb, fluoropho
  * Returns `{source: 'channels'|'markers', panelState, entries}`.
  * `source: 'channels'` entries additionally carry `channelId` (the owning
  * channel's stable id) so a UI consumer can attribute a flag back to the row
- * that caused it; `source: 'markers'` entries have no such id (the free-text
- * field has no per-entry identity to attribute to).
+ * that caused it, plus that channel's saved `filterCenterNm`/
+ * `filterBandwidthNm` (both `null` when no filter was entered); `source:
+ * 'markers'` entries have neither (the free-text field has no per-entry
+ * identity to attribute to).
  */
 export function resolveMeasurementFluorophores(view, kb) {
   const markerIndex = kb && kb.index;
@@ -592,6 +610,9 @@ export function resolveMeasurementFluorophores(view, kb) {
       .map(({ channel, spectralField }) => ({
         ...resolveMarkerToken(spectralField, markerIndex, markersKb, fluorophores),
         channelId: channel.id,
+        // Already normalised by normalizeChannels: a complete pair or two nulls.
+        filterCenterNm: channel.filterCenterNm,
+        filterBandwidthNm: channel.filterBandwidthNm,
       }));
     // Channels win only when at least one of them names a dye. A structured
     // row whose fluorophore is still blank must not silence a populated
@@ -604,41 +625,82 @@ export function resolveMeasurementFluorophores(view, kb) {
 }
 
 /**
- * The pairwise qualitative overlap check (Decision 2): every unordered pair
- * of 'known' entries, flagged on emission-peak proximity (severity 'error')
- * and independently on excitation-peak proximity (severity 'warning').
- * Returns `{field, message, severity}` records -- the same shape as
- * engine/validation.js's validationIssue, so callers reuse the existing
- * `.issues-list`/`.issue-{severity}` rendering unchanged.
+ * The band one resolved entry's channel collects: the entered detection filter
+ * (`filterCenterNm` +- half of `filterBandwidthNm`) when the entry carries a
+ * complete one, else a band of `overlapRules.filterBandDefaultNm` centred on
+ * the dye's emission peak. Returns `{startNm, endNm, source:'entered'|'default'}`.
+ * TOTAL: an entry with neither gets NaN edges, which integrate to no light.
+ */
+export function panelDetectionBand(entry, overlapRules) {
+  const center = entry ? entry.filterCenterNm : null;
+  const width = entry ? entry.filterBandwidthNm : null;
+  if (Number.isFinite(center) && Number.isFinite(width) && width > 0) {
+    return { startNm: center - width / 2, endNm: center + width / 2, source: 'entered' };
+  }
+  const ruleWidth = overlapRules ? overlapRules.filterBandDefaultNm : null;
+  const defaultWidth = Number.isFinite(ruleWidth) && ruleWidth > 0 ? ruleWidth : DEFAULT_FILTER_BAND_NM;
+  const peak = entry && Number.isFinite(entry.emissionPeakNm) ? entry.emissionPeakNm : NaN;
+  return { startNm: peak - defaultWidth / 2, endNm: peak + defaultWidth / 2, source: 'default' };
+}
+
+// Area under one entry's schematic emission curve inside a band (midpoint
+// rule, steps of at most 1 nm). Curve width is chosen as the Spectral view
+// chooses it: the dye's own, else the pack-wide schematic width.
+function emissionAreaInBand(entry, band, overlapRules) {
+  const packWidth = overlapRules ? overlapRules.schematicEmissionFwhmNm : null;
+  const fwhmNm = fwhmIsPlausible(entry.emissionFwhmNm)
+    ? entry.emissionFwhmNm
+    : fwhmIsPlausible(packWidth)
+      ? packWidth
+      : SPECTRAL_VIEW_DEFAULT_EMISSION_FWHM_NM;
+  const spanNm = band.endNm - band.startNm;
+  if (!Number.isFinite(spanNm) || spanNm <= 0) return 0;
+  const steps = Math.ceil(spanNm);
+  const stepNm = spanNm / steps;
+  let area = 0;
+  for (let i = 0; i < steps; i++) {
+    area += spectralViewIntensityAt(band.startNm + (i + 0.5) * stepNm, entry.emissionPeakNm, fwhmNm) * stepNm;
+  }
+  return area;
+}
+
+// Of the light collected in the acceptor's band, the fraction that would come
+// from the donor if both dyes were equally bright. 0 when neither reaches it.
+function foreignLightShare(donor, acceptor, band, overlapRules) {
+  const fromDonor = emissionAreaInBand(donor, band, overlapRules);
+  const own = emissionAreaInBand(acceptor, band, overlapRules);
+  return fromDonor + own > 0 ? fromDonor / (fromDonor + own) : 0;
+}
+
+/**
+ * The pairwise spillover estimate: ONE verdict per unordered pair of 'known'
+ * entries. The pair's score is the larger of the two directions of
+ * foreign-light share (see foreignLightShare above). Below
+ * `bleedShareFlag`: no flag. Otherwise, excitation peaks at least
+ * `excitationSeparableNm` apart give severity 'info' (acquiring one channel at
+ * a time should separate them); closer than that gives 'error'.
  *
- * Deterministic order: SEVERITY FIRST (every 'error' -- an emission-peak
- * conflict, the one that actually invalidates the panel -- ahead of every
- * 'warning'), then ascending gap size within a severity, ties broken by the
- * pair's sorted canonical ids -- so re-rendering the same panel never
- * reorders the flags, and a reader scanning top-to-bottom sees the flags
- * that matter most first regardless of how close together their nm gaps
- * happen to be. An earlier version sorted by gap alone, which routinely put
- * a 2 nm excitation warning above a 12 nm emission error.
+ * Returns `{field, message, severity, pairKey, share, direction:{donor,
+ * acceptor}, acknowledged?}` records. Order: errors, acknowledged warnings,
+ * info; within a severity by descending share, ties by pairKey.
  *
  * `options.acknowledged` (optional): a normalized panelAssembly.js
- * `normalizeSpilloverAcks()` array. An emission ERROR whose pairKey matches
- * one of these (via the shared `spilloverPairKey`, order-independent) is
- * downgraded to `severity: 'warning'`, gets ' -- acknowledged: <reason
- * label>' appended to its message, and carries `acknowledged: true` on the
- * returned record -- this is the ONLY thing that can turn the flag from a
- * hard export block (conformance.js's BLOCKING_SEVERITIES) into a visible,
- * still-present warning (V3-N1/A2's "keep the gate, make it clearable").
- * Excitation warnings are never matched against acknowledgements -- they are
- * already a warning and acknowledgement is specifically an emission-conflict
- * decision.
+ * `normalizeSpilloverAcks()` array. An ERROR whose pairKey matches one of
+ * these (via the shared `spilloverPairKey`, order-independent) is downgraded
+ * to `severity: 'warning'`, gets ' -- acknowledged: <reason label>' appended
+ * to its message, and carries `acknowledged: true` -- the ONLY thing that can
+ * turn the flag from a hard export block (conformance.js's
+ * BLOCKING_SEVERITIES) into a visible, still-present warning. 'info' records
+ * are never matched against acknowledgements.
  */
-const SEVERITY_RANK = { error: 0, warning: 1 };
+const SEVERITY_RANK = { error: 0, warning: 1, info: 2 };
 
 // Exported so ui/steps/panel.js renders the same reason label the flag
 // message carries (one source; the build forbids a second private copy).
 export const SPILLOVER_ACK_REASON_LABELS = Object.freeze({
   'sequential-acquisition': 'sequential acquisition',
   'filter-separated': 'filter-separated',
+  'spectral-unmixing': 'spectral unmixing',
   other: 'other',
 });
 
@@ -651,70 +713,73 @@ function findSpilloverAck(acknowledged, pairKey) {
   return null;
 }
 
+// Stable a/b order for one pair, never the caller's array order: entry id,
+// then token, then band start (two channels carrying the same dye).
+function compareSpilloverEntries(x, y, overlapRules) {
+  const xId = fluorophoreEntryId(x) || x.token;
+  const yId = fluorophoreEntryId(y) || y.token;
+  if (xId !== yId) return xId < yId ? -1 : 1;
+  if (x.token !== y.token) return x.token < y.token ? -1 : 1;
+  return panelDetectionBand(x, overlapRules).startNm - panelDetectionBand(y, overlapRules).startNm;
+}
+
 export function flagPanelOverlaps(entries, overlapRules, options) {
   const known = entries.filter((e) => e.state === 'known');
-  const rules = overlapRules || { emissionProximityNm: DEFAULT_EMISSION_PROXIMITY_NM, excitationProximityNm: DEFAULT_EXCITATION_PROXIMITY_NM };
+  const rules = overlapRules || {};
+  const bleedShareFlag = isValidBleedShare(rules.bleedShareFlag) ? rules.bleedShareFlag : DEFAULT_BLEED_SHARE_FLAG;
+  const excitationSeparableNm = isValidExcitationSeparable(rules.excitationSeparableNm)
+    ? rules.excitationSeparableNm
+    : DEFAULT_EXCITATION_SEPARABLE_NM;
   const acknowledged = options && Array.isArray(options.acknowledged) ? options.acknowledged : [];
   const flags = [];
 
   for (let i = 0; i < known.length; i++) {
     for (let j = i + 1; j < known.length; j++) {
-      // Order the pair by a stable key (canonical, falling back to token),
-      // NOT by array/loop index -- otherwise "A and B" vs "B and A" in the
-      // message text would depend on the caller's iteration order, breaking
-      // the determinism this function promises regardless of input order.
-      const left = known[i];
-      const right = known[j];
-      const [a, b] =
-        (fluorophoreEntryId(left) || left.token) <= (fluorophoreEntryId(right) || right.token)
-          ? [left, right]
-          : [right, left];
+      const [a, b] = [known[i], known[j]].sort((x, y) => compareSpilloverEntries(x, y, rules));
       // Variant-aware (MITOTRACKER::mitotracker green), shared with the
       // acknowledgement model -- see panelAssembly.js fluorophoreEntryId.
       const pairKey = spilloverPairKey(fluorophoreEntryId(a), fluorophoreEntryId(b));
 
-      const emissionGapNm = Math.abs(a.emissionPeakNm - b.emissionPeakNm);
-      if (emissionGapNm < rules.emissionProximityNm) {
-        const flag = {
-          field: 'panel',
-          message: `${a.token} and ${b.token}: emission peaks ${emissionGapNm} nm apart (peak-to-peak distance under the ${rules.emissionProximityNm} nm threshold; curve widths are not considered) -- likely to co-register in each other's detection window.`,
-          severity: 'error',
-          gap: emissionGapNm,
-          pairKey,
-        };
-        const ack = findSpilloverAck(acknowledged, pairKey);
-        if (ack) {
-          const label = SPILLOVER_ACK_REASON_LABELS[ack.reason] || ack.reason;
-          flag.severity = 'warning';
-          flag.message = `${flag.message} -- acknowledged: ${label}`;
-          flag.acknowledged = true;
-        }
-        flags.push(flag);
-      }
+      const bandA = panelDetectionBand(a, rules);
+      const bandB = panelDetectionBand(b, rules);
+      const aIntoB = foreignLightShare(a, b, bandB, rules);
+      const bIntoA = foreignLightShare(b, a, bandA, rules);
+      const share = Math.max(aIntoB, bIntoA);
+      const exGapNm = Math.abs(a.excitationPeakNm - b.excitationPeakNm);
+      if (!(share >= bleedShareFlag) || !Number.isFinite(exGapNm)) continue;
 
-      const excitationGapNm = Math.abs(a.excitationPeakNm - b.excitationPeakNm);
-      if (excitationGapNm < rules.excitationProximityNm) {
-        flags.push({
-          field: 'panel',
-          message: `${a.token} and ${b.token}: excitation peaks ${excitationGapNm} nm apart (peak-to-peak distance under the ${rules.excitationProximityNm} nm threshold; curve widths are not considered) -- likely both excited by a single laser line.`,
-          severity: 'warning',
-          gap: excitationGapNm,
-          pairKey,
-        });
+      const [donor, acceptor, band] = aIntoB >= bIntoA ? [a, b, bandB] : [b, a, bandA];
+      const lead = `${donor.token} and ${acceptor.token}: about ${Math.round(share * 100)}% of the light in the ${acceptor.token} detection band (${Math.round(band.startNm)}-${Math.round(band.endNm)} nm) would come from ${donor.token} at equal brightness`;
+      const separable = exGapNm >= excitationSeparableNm;
+      const flag = {
+        field: 'panel',
+        message: separable
+          ? `${lead}. Their excitation peaks are ${Math.round(exGapNm)} nm apart, so acquiring the two channels one at a time (sequential excitation) should separate them. Estimated from schematic curves, not measured spectra.`
+          : `${lead}, and their excitation peaks are only ${Math.round(exGapNm)} nm apart, so acquiring one channel at a time is unlikely to separate them. Estimated from schematic curves, not measured spectra. Change a dye, move or narrow a detection filter, or plan for spectral unmixing.`,
+        severity: separable ? 'info' : 'error',
+        pairKey,
+        share,
+        direction: { donor: donor.token, acceptor: acceptor.token },
+      };
+      const ack = separable ? null : findSpilloverAck(acknowledged, pairKey);
+      if (ack) {
+        const label = SPILLOVER_ACK_REASON_LABELS[ack.reason] || ack.reason;
+        const caveat =
+          ack.reason === 'sequential-acquisition'
+            ? ' (this estimate says sequential acquisition alone is unlikely to separate them)'
+            : '';
+        flag.severity = 'warning';
+        flag.message = `${flag.message} -- acknowledged: ${label}${caveat}`;
+        flag.acknowledged = true;
       }
+      flags.push(flag);
     }
   }
 
-  flags.sort(
-    (x, y) => SEVERITY_RANK[x.severity] - SEVERITY_RANK[y.severity] || x.gap - y.gap || x.pairKey.localeCompare(y.pairKey)
-  );
-  // `pairKey` is kept (not stripped) so a caller -- conformance.js -- can
-  // classify/attribute a flag without recomputing it, and so a downstream
-  // acknowledgement UI can match a flag back to the pair it names.
-  // `acknowledged` is included only when true, so an unacknowledged flag's
-  // shape is unchanged from before this option existed.
-  return flags.map(({ field, message, severity, pairKey, acknowledged }) =>
-    acknowledged ? { field, message, severity, pairKey, acknowledged } : { field, message, severity, pairKey }
+  // `pairKey` lets a caller classify/attribute a flag and match it back to an
+  // acknowledgement; `acknowledged` is present only when true.
+  return flags.sort(
+    (x, y) => SEVERITY_RANK[x.severity] - SEVERITY_RANK[y.severity] || y.share - x.share || x.pairKey.localeCompare(y.pairKey)
   );
 }
 

@@ -247,7 +247,7 @@ export const homeStep = {
     // isSandbox injected (defaulting to the real flag) the same way
     // ui/shell.js takes it, so both branches stay drivable from the DOM
     // stub without a real location.search to resolve against.
-    const { router, onOpenExampleTab = openInNewTab, isSandbox = IS_SANDBOX } = options;
+    const { router, onOpenExampleTab = openInNewTab, isSandbox = IS_SANDBOX, optionLists, readouts } = options;
     main.textContent = '';
     const heading = document.createElement('h1');
     heading.className = 'step-heading';
@@ -281,7 +281,7 @@ export const homeStep = {
 
     // This controller owns map input, persistence calls, and deterministic
     // next-decision routing. Home only chooses when the map is revealed.
-    main.appendChild(createStudyMap({ store, router }).element);
+    main.appendChild(createStudyMap({ store, router, optionLists, readouts }).element);
     // isExample is derived here, once, from the live store -- not inside
     // homeGuidedEntryForStatus -- so that function stays a pure, directly
     // testable mapping from (status, options) to an entry (see its own

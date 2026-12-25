@@ -14,6 +14,7 @@
 // nothing about the store, scopeWrite, or provenance.
 
 import { buildQuestionControl } from './questionControl.js';
+import { isEmptyValue } from '../core/provenance.js';
 
 // Novice-only "Help me choose" expanders (zen-planner
 // experience-verbosity slice), keyed by the question's `field` path -- NOT
@@ -24,12 +25,8 @@ import { buildQuestionControl } from './questionControl.js';
 // fields get one, chosen because they are the highest-leverage/least
 // self-explanatory boxes on this step for a first-time user.
 //
-// modality's text is compressed from web/kb/advisor.json's existing rule
-// bodies (sted-photostability, sted-pixel-nyquist, confocal-pinhole,
-// confocal-sequential-scanning, widefield-thick-sample-blur,
-// widefield-live-cell-strength, lightsheet-data-volume,
-// em-markers-are-contrast-agents, raman-label-free-tradeoff) -- no new
-// domain facts, just a compact contrast of what's already there.
+// modality's text is a plain contrast of the technique families, NOT sourced
+// from the KB.
 // smallestFeatureNm's Nyquist-sampling sentence is compressed from
 // advisor.json's `smallest-feature-pixel-size` rule; the nanometer
 // reference figures below it are a plain factual explainer NOT sourced
@@ -39,11 +36,10 @@ import { buildQuestionControl } from './questionControl.js';
 // also NOT KB-sourced.
 const FIELD_CHOOSER_HELP = {
   'acquisition.modality':
-    'Confocal is the default choice for most fixed or live samples -- a good balance of speed and optical sectioning. ' +
-    'STED trades speed and dye photostability for much higher (tens-of-nanometer) resolution, worth it only if you ' +
-    'truly need sub-diffraction detail. Widefield has no optical sectioning but is gentler on dim, photosensitive, or ' +
-    "fast live samples; light-sheet suits large or long-timelapse specimens. SEM/TEM (structural, contrast-agent " +
-    "based) and Raman (label-free, chemical) answer questions a fluorescence microscope can't.",
+    'Pick the technique that will produce this measurement. Light microscopy techniques differ mainly in sectioning, ' +
+    'speed and resolution; electron microscopy gives structural detail at much higher resolution on prepared samples; ' +
+    'scanning probe techniques map a surface with a physical tip; spectroscopic imaging reports chemistry rather than ' +
+    'structure. If yours is not listed, add it and choose the closest family.',
   'acquisition.smallestFeatureNm':
     // NOT sourced from advisor.json beyond the first sentence -- see the
     // module comment above.
@@ -55,10 +51,7 @@ const FIELD_CHOOSER_HELP = {
   'acquisition.instrument':
     // Entirely NOT sourced from advisor.json -- no existing rule keys on
     // acquisition.instrument (verified by grep).
-    "This is the specific microscope model or setup (e.g. \"Leica SP8\", \"Zeiss LSM 900\", \"JEOL SEM\"), not the " +
-    'general modality above. Naming it precisely lets this app (and anyone reading your notes later) look up its ' +
-    "exact objectives, lasers, and detectors instead of guessing. If you don't know the exact model, check the " +
-    "instrument's nameplate or ask your facility manager -- it's fine to leave this blank and fill it in later.",
+    'The specific system you will use. It is recorded in your plan and exports; the app does not look up its components.',
 };
 
 function appendChooserHelp(cell, question) {
@@ -87,7 +80,15 @@ function appendChooserHelp(cell, question) {
  * confirmation button, with the box's current value -- the caller writes it
  * (STRONG) and is expected to re-render so `confirmed` flips. An empty box
  * is a no-op: an unfilled field is a skipped question, never a committed
- * blank.
+ * blank. The one exception is a list-backed question (`optionList`) that
+ * holds a value: confirming 'Not set' or an empty checkbox list commits ''
+ * or [], which clears it.
+ *
+ * Returns a Map from question field to {question, control, cell}.
+ *
+ * `optionGroupsFor(question)`, when given, supplies the grouped items
+ * ([{label, options}]) for a question's choice or checkbox list; this module
+ * stays store-agnostic. A multi question commits an array.
  *
  * `experience` ('novice' | 'occasional' | 'frequent' | null | undefined,
  * zen-planner experience-verbosity slice) is threaded straight from the
@@ -98,8 +99,9 @@ function appendChooserHelp(cell, question) {
  * value (including the pre-onboarding null default) renders exactly as
  * before this slice.
  */
-export function renderFieldInterview(container, { questions, onCommit, experience } = {}) {
+export function renderFieldInterview(container, { questions, onCommit, experience, optionGroupsFor } = {}) {
   container.textContent = '';
+  const fields = new Map();
   const list = Array.isArray(questions) ? questions : [];
 
   if (list.length === 0) {
@@ -107,7 +109,7 @@ export function renderFieldInterview(container, { questions, onCommit, experienc
     empty.className = 'proposals-empty';
     empty.textContent = 'Nothing to fill in here right now.';
     container.appendChild(empty);
-    return;
+    return fields;
   }
 
   const grid = document.createElement('div');
@@ -148,10 +150,16 @@ export function renderFieldInterview(container, { questions, onCommit, experienc
     const control = buildQuestionControl(question, question.currentValue, {
       className: 'field-input',
       placeholder: question.placeholder,
+      optionGroups: typeof optionGroupsFor === 'function' ? optionGroupsFor(question) : undefined,
     });
-    const primaryInput = control.element.matches && control.element.matches('input, select')
-      ? control.element
-      : control.element.querySelector && control.element.querySelector('input, select');
+    // A checkbox group is named by its own <legend>; pointing the question
+    // label at its first checkbox would rename that box and make a click on
+    // the label toggle it.
+    const primaryInput = control.multi
+      ? null
+      : control.element.matches && control.element.matches('input, select')
+        ? control.element
+        : control.element.querySelector && control.element.querySelector('input, select');
     if (primaryInput) {
       primaryInput.id = `field-interview-${question.id || question.field || index}`.replace(/[^A-Za-z0-9_-]/g, '-');
       labelText.htmlFor = primaryInput.id;
@@ -163,7 +171,7 @@ export function renderFieldInterview(container, { questions, onCommit, experienc
     // the tooltip shows whether the pointer is over the frame or the field.
     if (question.why) {
       control.element.title = question.why;
-      const firstInput = control.element.querySelector && control.element.querySelector('input, select');
+      const firstInput = !control.multi && control.element.querySelector && control.element.querySelector('input, select');
       if (firstInput) firstInput.title = question.why;
     }
     commitRow.appendChild(control.element);
@@ -183,11 +191,17 @@ export function renderFieldInterview(container, { questions, onCommit, experienc
     commitBtn.title = commitLabel;
     commitBtn.setAttribute('aria-label', commitLabel);
     commitBtn.addEventListener('click', () => {
+      control.flush?.();
       const raw = control.getValue();
       // Empty = skipped, never a committed blank. Number 0 (a real 0-minute
       // duration) is also treated as "nothing to schedule", matching
       // engine/render/ics.js, which omits a <= 0 stage.
-      if (raw === '' || raw === undefined || raw === null) return;
+      if (raw === '' || raw === undefined || raw === null || (Array.isArray(raw) && raw.length === 0)) {
+        // An 'Add your own…' box left empty also reads '', but is not 'Not set'.
+        if (!control.isNotSet?.() || isEmptyValue(question.currentValue)) return;
+        if (typeof onCommit === 'function') onCommit(question, question.type === 'multi' ? [] : '');
+        return;
+      }
       if (typeof onCommit === 'function') onCommit(question, raw);
     });
     const actions = document.createElement('div');
@@ -198,5 +212,7 @@ export function renderFieldInterview(container, { questions, onCommit, experienc
 
     cell.appendChild(commitRow);
     grid.appendChild(cell);
+    fields.set(question.field || question.id, { question, control, cell });
   }
+  return fields;
 }

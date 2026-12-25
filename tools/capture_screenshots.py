@@ -60,7 +60,7 @@ DEFAULT_OUT_DIR = REPO_ROOT / "docs" / "images"
 #               not just a CSS override, so it exercises the app's own switch
 #   actions     extra JS snippets run (via Runtime.evaluate) after the route
 #               has rendered and before the screenshot is taken -- used to
-#               reveal state that requires a click (e.g. "Seed from markers
+#               reveal state that requires a click (e.g. "Seed from labels
 #               field" to populate the structured fluorophore-channel table)
 #   scroll_to   optional CSS selector to scroll into view before capture.
 #               The app's header and measurement switcher are sticky at the
@@ -74,7 +74,7 @@ DEFAULT_OUT_DIR = REPO_ROOT / "docs" / "images"
 SEED_FROM_MARKERS_JS = """
 (() => {
   const btn = Array.from(document.querySelectorAll('button.copy-button'))
-    .find((b) => b.textContent.trim() === 'Seed from markers field');
+    .find((b) => b.textContent.trim() === 'Seed from labels field');
   if (btn) btn.click();
   return Boolean(btn);
 })()
@@ -199,7 +199,7 @@ SCREENS = [
             SEED_FROM_MARKERS_JS,
         ],
         scroll_to="#measurement-section-acquisition",
-        caption="Measurement -- Acquisition panel with fluorophore channels seeded from the markers field, and the spectral overlap view.",
+        caption="Measurement -- Acquisition panel with fluorophore channels seeded from the labels field, and the spectral overlap view.",
     ),
     dict(
         name="05-overview-review",

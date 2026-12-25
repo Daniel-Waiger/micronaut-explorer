@@ -27,6 +27,10 @@ import { ADVISOR_DEBUG_KEY } from '../core/storageScope.js';
 
 const ADVICE_KIND_LABELS = { pitfall: 'Pitfall', tip: 'Tip' };
 
+const ADVICE_UNREVIEWED_CAPTION =
+  'This guidance is unreviewed: drafted by Claude from general microscopy practice, not yet checked by a microscopy specialist.';
+const ADVICE_EMPTY_CAPTION = 'No notes for this section with the current choices.';
+
 // A note answers TWO different questions, and they must not be conflated:
 //
 //   WHY does this note exist?  -> its `concept` ("spectral spillover",
@@ -174,7 +178,7 @@ export function createAdvicePanel(advisor, surface, { defaultExpanded = true } =
   // about this app's guidance, not two independently-worded ones.
   const caption = document.createElement('p');
   caption.className = 'advice-caption';
-  caption.textContent = 'This guidance is unreviewed: drafted by Claude from general microscopy practice, not yet checked by a microscopy specialist.';
+  caption.textContent = ADVICE_UNREVIEWED_CAPTION;
   section.appendChild(caption);
 
   const list = document.createElement('div');
@@ -183,10 +187,12 @@ export function createAdvicePanel(advisor, surface, { defaultExpanded = true } =
 
   function update(experiment) {
     const notes = selectAdvice(advisor, experiment, surface);
-    // Hidden rather than merely empty when there is nothing to show -- an
-    // empty "Guidance" heading sitting above nothing is dead chrome, and
-    // scarcity is what keeps this feature from becoming a cookie banner.
-    section.hidden = notes.length === 0;
+    // With rules loaded but none matching, say so in one line: the
+    // Acquisition page gives this panel its own "Guidance" section heading,
+    // which must not sit above nothing. With no rules at all (pack missing)
+    // the panel stays hidden rather than claim there is nothing to say.
+    section.hidden = advisor.length === 0;
+    caption.textContent = notes.length === 0 ? ADVICE_EMPTY_CAPTION : ADVICE_UNREVIEWED_CAPTION;
     list.textContent = '';
     for (const note of notes) {
       appendAdviceNote(list, note);

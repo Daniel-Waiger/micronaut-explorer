@@ -43,6 +43,8 @@ ideas that were on its backlog, all now deferred.
 - **Fluorophore / color panel:** a qualitative spectral-spillover advisor over the active
   assay's markers field — excitation/emission peak-proximity flags, no overlap-integral
   math. See [docs/plans/planner-web-color-panel.md](docs/plans/planner-web-color-panel.md).
+  (Replaced 2026-12-25 by a per-pair overlap estimate from detection bands and excitation
+  separation — see [docs/plans/spillover-and-open-items.md](docs/plans/spillover-and-open-items.md).)
 - **Exports — file manifest (CSV) and raw data (JSON):** two more study-overview export
   buttons alongside the existing Markdown/mermaid/SVG/print ones — a per-planned-filename
   CSV manifest (assay, group, factors, replicates, filename) and a full-fidelity JSON dump

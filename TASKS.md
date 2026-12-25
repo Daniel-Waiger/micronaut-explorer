@@ -1,6 +1,6 @@
 # Open tasks — Micronaut Planner
 
-Last updated: 2026-09-12
+Last updated: 2026-12-25
 
 > Near-term worklist. `ROADMAP.md` holds the long-range "why"; authoritative
 > scope for any listed item lives in its plan doc under `docs/plans/`.
@@ -126,3 +126,69 @@ Review. Still deferred (see the review doc's Appendix B): ECFP/EGFP/mRuby2
 spectra records (R3-03 data), per-rule sourcing of advisor/controls numbers
 (R3-13), a Study-map step-count mismatch reachable only in one profile
 (R4-17), advisor coverage for two-photon and TIRF (V3-N2, partial), and R1-15.
+
+## Spillover rule and open items (2026-12-25) — unreleased
+
+Plan: [docs/plans/spillover-and-open-items.md](docs/plans/spillover-and-open-items.md).
+
+Shipped:
+
+- Spillover: one verdict per dye pair from the detection bands (entered filter, else 30 nm on the
+  emission peak) and excitation separation, in place of two peak-distance tests. Blocking pairs
+  can be acknowledged (new reason: spectral unmixing); pairs separable by acquiring one channel
+  at a time are a note, not an export-check issue.
+- The Spectral view and the rule read the same band, so entering a real filter moves both.
+- The Study map's readout boxes offer the readout list and keep the readout id in step.
+- Advice matches the technique regardless of spelling; notes sit in the section they concern.
+- The empty-groups hint follows the study's comparison structure.
+- Exports carry the system, experimental unit, comparison and Research brief; the LLM prompt
+  lists blocking export checks and names their measurement.
+- A dropped decimal point in a label is warned about; any sample-ID format is accepted.
+- The user manual describes the app as it now behaves.
+
+## Technique-neutral lists (2026-12-25) — unreleased
+
+Plan: [docs/plans/technique-neutral-lists.md](docs/plans/technique-neutral-lists.md).
+Changelog entries are under `[Unreleased]`; no version was cut.
+
+Shipped:
+
+- Technique families and one rule for when fluorescence logic applies
+  (`web/src/core/technique.js`).
+- Modality first on Acquisition, then per-family setting lists with
+  "Add your own…". Added items are saved with the study and managed under
+  Settings.
+- Fluorophore sections, spillover gate and stain/label controls apply to
+  fluorescence only.
+- Label and magnification filename parts follow the technique; magnification
+  is normalised and taken from the objective.
+- "Replicates do not apply" is a recorded answer.
+- Generic, extendable readout list.
+- Review and exports show the family and settings.
+- Technique-neutral checklist, help text and schedule labels.
+
+Follow-ups still open:
+
+- list contents, technique families and the two spillover numbers (20 % share, 50 nm
+  excitation separation, in `web/kb/spectra.json`) need a specialist's review
+- settings are generic, not tied to an instrument (owner's decision; revisit if wanted)
+- characters other than a decimal point dropped from a label (`#`, `/`) are still not reported
+- the spillover estimate does not model brightness, detector type or modality, and its curves
+  are symmetric bells (real emission spectra have longer red tails)
+- larger design findings from the 2026-12-25 review, not started: what "Ready to acquire" means;
+  per-row sample IDs and dates in the file plan; the control-suggestion rules (antibody
+  detection, FMO wording); the Research brief scanner's heuristics; schedule arithmetic; status
+  vocabulary; the "Observational study" label
+- the Markdown export prints the study title and research question unescaped
+
+Found and fixed in the end-of-run review:
+
+- an objective saved under an earlier technique leaked into the filename after the modality changed
+- a modality typed in a different case ("Confocal") was stored verbatim and lost its advice; typed
+  values that match a list item are now stored in the list's spelling
+- fluorescence sections, the bench card and help text still said "markers field"
+
+Fixed afterwards on the same branch:
+
+- the sample-ID format rule (three letters + two digits) blocked every export for IDs such as
+  `Mouse12` or `M01`; any filename-safe ID is now accepted

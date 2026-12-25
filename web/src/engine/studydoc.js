@@ -23,12 +23,16 @@
 // Pure module: no DOM. Imports only other pure engine/core modules.
 
 import { assayView } from '../core/assay.js';
-import { conditionIssues, expandConditions } from './conditions.js';
+import { conditionIssues, designReplicatesNotApplicable, expandConditions } from './conditions.js';
 import { effectiveNamingFields, planFilenames, studyNameIssues } from './plan.js';
+import { namingConfigForView } from './namingConfig.js';
 import { readoutState, resolveReadoutCanonical, selectControls } from './controls.js';
 import { buildLadder } from './stages.js';
 import { derivePanelFacts, resolveMarkerToken, resolvePanel } from './spectra.js';
 import { ANTIBODY_CONJUGATION_MODES, channelSpectralField, normalizeChannels } from './panelAssembly.js';
+import { resolveTechnique, techniqueKindLabel, usesFluorescencePanel } from '../core/technique.js';
+import { loadQuestions, phaseQuestions } from './interview.js';
+import { getPath } from '../core/paths.js';
 
 /**
  * An assay's display label, falling back to a 1-based positional name.
@@ -100,25 +104,85 @@ function buildPanelRows(channels, markersText, markerIndex, markersKb, spectra) 
  * Three real states plus the "known but nothing fired" case Decision 5
  * (docs/plans/planner-web-assay-tier.md) requires never render as silence:
  *   unanswered   -> prompt to answer the question
- *   unrecognized -> the readout doesn't match the vocabulary
+ *   unrecognized -> the readout has no readout-specific rules of its own
  *   known, 0 rules -> genuinely no authored guidance for this readout yet
  *   known, >0 rules -> null; the caller renders the list itself
  */
-function readoutMessageFor(state, readoutText, readoutLabel, readoutRuleCount) {
+function readoutMessageFor(state, readoutLabel, readoutRuleCount) {
   if (state === 'unanswered') {
-    return 'Readout not answered yet -- answer it on the Describe step to see readout-specific control guidance.';
+    return 'Readout not answered yet -- answer it in the Research brief to see readout-specific control guidance.';
   }
   if (state === 'unrecognized') {
-    return `"${readoutText}" is not a readout this app recognizes -- controls here are yours to specify.`;
+    return 'No readout-specific control suggestions for this readout. List the controls it needs from your own protocol.';
   }
   // state === 'known'
   return readoutRuleCount > 0 ? null : `No control guidance for ${readoutLabel} yet.`;
 }
 
 /**
+ * Why no stain/label controls are listed, or `null` when fluorescence logic
+ * applies. An absent list is always explained, never silent.
+ */
+function panelMessageFor(view) {
+  if (usesFluorescencePanel(view)) return null;
+  const { kind, label } = resolveTechnique(view.acquisition);
+  if (kind === null) return 'Choose a modality to see label-related control suggestions.';
+  return `Stain and label controls are suggested only for fluorescence measurements. List the controls ${label} needs from your own protocol.`;
+}
+
+// These two decide which family applies; they are reported on their own, not
+// as settings.
+const TECHNIQUE_CHOICE_FIELDS = new Set(['acquisition.modality', 'acquisition.techniqueKind']);
+
+/** A stored answer as one line of display text; '' when there is nothing to show. */
+function settingValueText(value) {
+  if (Array.isArray(value)) return value.map(settingValueText).filter(Boolean).join(', ');
+  if (typeof value === 'number') return Number.isFinite(value) ? String(value) : '';
+  return typeof value === 'string' ? value.replace(/\s*[\r\n]+\s*/g, ' ').trim() : '';
+}
+
+/**
+ * The measurement's technique family and the acquisition answers that still
+ * apply to it. Only questions askable now are read, so a setting saved for a
+ * previously chosen family is left out (and kept in the study).
+ */
+function acquisitionSummary(view, questions) {
+  const settings = [];
+  for (const question of phaseQuestions(questions, view, 'microscopy')) {
+    if (!question.field.startsWith('acquisition.') || TECHNIQUE_CHOICE_FIELDS.has(question.field)) continue;
+    let value = settingValueText(getPath(view, question.field));
+    if (!value) continue;
+    // Stored as a bare number; the unit is part of the fact.
+    // The unit moves from the question's label ("Smallest feature (nm)") to
+    // the value, so the line reads "Smallest feature: 200 nm", not both.
+    let label = question.label;
+    if (question.field === 'acquisition.smallestFeatureNm' && Number.isFinite(Number(value))) {
+      value = `${value} nm`;
+      label = label.replace(/\s*\(nm\)\s*$/i, '');
+    }
+    settings.push({ label, value });
+  }
+  return {
+    modality: (view.acquisition && view.acquisition.modality) || '',
+    familyLabel: techniqueKindLabel(resolveTechnique(view.acquisition).kind),
+    settings,
+  };
+}
+
+/** Wording of the two decided comparison structures; 'not-decided' has none. */
+export const COMPARISON_MODE_LABELS = Object.freeze({
+  groups: 'Compares groups or treatments',
+  observational: 'Observational study',
+});
+
+function studyContextText(value) {
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+/**
  * Build the full study document. `kb` is the shaped knowledge pack
  * (engine/kbpack.js's shapeAppKb output: readouts, controlRules, stages,
- * stageRules -- and, as of the alpha-readiness controls fix, `index`/
+ * stageRules, questions -- and, as of the alpha-readiness controls fix, `index`/
  * `markersKb`/`spectra`, needed to derive `panel.derived.*` before
  * selectControls runs). `config` is the naming config (ui/steps/naming.js's
  * NAMING_CONFIG) and `baseTemplate` its BASE_TEMPLATE -- both passed in
@@ -139,13 +203,16 @@ export function buildStudyDocument(experiment, kb, config, baseTemplate) {
   const markerIndex = kb && kb.index;
   const markersKb = kb && kb.markersKb;
   const spectra = kb && kb.spectra;
+  const { questions } = loadQuestions(kb && kb.questions);
+  const context = exp.studyContext || {};
+  const comparisonMode = studyContextText(context.comparisonMode);
 
   const assayDocs = assays.map((assay, index) => {
     const view = assayView(exp, assay.id);
     const design = view.design || {};
     const conditions = expandConditions(design);
     const designIssues = conditionIssues(design);
-    const filenamePlan = planFilenames(view, config);
+    const filenamePlan = planFilenames(view, namingConfigForView(view, config));
 
     const rState = readoutState(view.readoutText, readouts);
     // Resolve the canonical id from the TEXT `readoutState` just matched.
@@ -175,8 +242,12 @@ export function buildStudyDocument(experiment, kb, config, baseTemplate) {
     // path is not being retired.
     const channels = normalizeChannels(view.panel && view.panel.channels);
     const markersText = (view.naming && view.naming.fields && view.naming.fields.markers) || '';
+    const usesFluorescence = usesFluorescencePanel(view);
     let panelDerived;
-    if (channels.length > 0) {
+    if (!usesFluorescence) {
+      // "Nothing declared": no 'panel'-kind control rule may fire.
+      panelDerived = { fluorophoreCount: 0, hasAntibody: false, hasTag: false, classes: [], hasMarkersDeclared: false };
+    } else if (channels.length > 0) {
       // hasAntibody/hasMarkersDeclared read from the CHANNEL's existence and
       // its stated conjugation -- a channel the user has started (a target,
       // an antibody conjugation mode) is a real declared fact even before
@@ -196,7 +267,9 @@ export function buildStudyDocument(experiment, kb, config, baseTemplate) {
       panelDerived = derivePanelFacts(markersText, markerIndex, markersKb, spectra);
     }
     const viewWithDerivedPanel = { ...view, panel: { ...view.panel, derived: panelDerived } };
-    const panelRows = buildPanelRows(channels, markersText, markerIndex, markersKb, spectra);
+    const panelRows = usesFluorescence
+      ? buildPanelRows(channels, markersText, markerIndex, markersKb, spectra)
+      : [];
 
     const firedControls = selectControls(controlRules, viewWithDerivedPanel);
     const readoutControls = firedControls
@@ -206,8 +279,9 @@ export function buildStudyDocument(experiment, kb, config, baseTemplate) {
       state: rState,
       readoutText: view.readoutText || '',
       panel: firedControls.filter((r) => r.kind === 'panel').map((r) => ({ id: r.id, title: r.title, why: r.why })),
+      panelMessage: panelMessageFor(view),
       readout: readoutControls,
-      readoutMessage: readoutMessageFor(rState, view.readoutText || '', readoutLabel, readoutControls.length),
+      readoutMessage: readoutMessageFor(rState, readoutLabel, readoutControls.length),
     };
 
     // Per-assay STUDY-SPECIFIC NOTES only -- the fixed 5-stage backbone
@@ -231,6 +305,7 @@ export function buildStudyDocument(experiment, kb, config, baseTemplate) {
       label: assayLabel(assay, index),
       readout: { text: view.readoutText || '', state: rState, canonical, label: readoutLabel },
       modality: (view.acquisition && view.acquisition.modality) || '',
+      acquisition: acquisitionSummary(view, questions),
       panelRows,
       specimen: {
         organism: (view.specimen && view.specimen.organism) || '',
@@ -245,6 +320,7 @@ export function buildStudyDocument(experiment, kb, config, baseTemplate) {
         })),
         biologicalReplicates: design.biologicalReplicates ?? null,
         technicalReplicates: design.technicalReplicates ?? null,
+        ...(designReplicatesNotApplicable(design) ? { replicatesNotApplicable: true } : {}),
         conditionCount: conditions.length,
         issues: designIssues,
       },
@@ -274,6 +350,11 @@ export function buildStudyDocument(experiment, kb, config, baseTemplate) {
     study: {
       title: (exp.meta && exp.meta.title) || '',
       researchQuestion: exp.researchQuestion || '',
+      system: studyContextText(context.system),
+      experimentalUnit: studyContextText(context.experimentalUnit),
+      comparisonMode,
+      comparisonLabel: Object.hasOwn(COMPARISON_MODE_LABELS, comparisonMode) ? COMPARISON_MODE_LABELS[comparisonMode] : '',
+      narrative: studyContextText(exp.narrative && exp.narrative.text),
     },
     // The fixed 5-stage "how to run this project" backbone, ONCE for the
     // whole study -- see the stageNotes comment above for why this is

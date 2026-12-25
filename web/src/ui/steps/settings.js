@@ -1,4 +1,6 @@
 import { APP_VERSION } from '../../core/version.js';
+import { normalizeCustomOptions } from '../../core/customOptions.js';
+import { removeCustomOption } from '../../engine/optionLists.js';
 
 // Milliseconds an "armed" (first-click) clear-storage button waits for the
 // confirming second click before disarming itself back to its normal label.
@@ -53,6 +55,57 @@ function armedButton(label, armedLabel, onConfirm) {
   return node;
 }
 
+// The pick-list pack has no 'modality' entry: those choices come from the
+// technique registry, so its label lives here.
+function customItemsListLabel(listId, optionLists) {
+  if (listId === 'modality') return 'Modality';
+  return optionLists?.[listId]?.label ?? listId;
+}
+
+// The items the user added to the built-in pick-lists, each removable. The
+// section repaints itself: a customOptions write triggers no page re-render.
+function customItemsSection(store, optionLists) {
+  const section = document.createElement('section');
+
+  function paint() {
+    section.textContent = '';
+    const heading = document.createElement('h2'); heading.className = 'overview-node-title'; heading.textContent = 'Your list items'; heading.setAttribute('tabindex', '-1');
+    const help = document.createElement('p'); help.className = 'proposals-empty supporting-description'; help.textContent = 'Items you added to the built-in lists. Removing one takes it out of the list; answers that already use it keep their text.';
+    section.append(heading, help);
+    const custom = normalizeCustomOptions(store.get().customOptions);
+    const buttons = [];
+    for (const [listId, items] of Object.entries(custom)) {
+      const label = customItemsListLabel(listId, optionLists);
+      const listHeading = document.createElement('h3'); listHeading.textContent = label;
+      const list = document.createElement('ul');
+      for (const item of items) {
+        const row = document.createElement('li'); row.className = 'overview-secondary-actions';
+        const text = document.createElement('span'); text.textContent = item;
+        const index = buttons.length;
+        const remove = settingsButton('Remove', () => {
+          store.setPath('customOptions', removeCustomOption(store.get().customOptions, listId, item), 'user');
+          const remaining = paint();
+          // The clicked button is gone; keep keyboard focus in the section.
+          (remaining.buttons[Math.min(index, remaining.buttons.length - 1)] ?? remaining.heading).focus();
+        });
+        remove.setAttribute('aria-label', `Remove ${item} from ${label}`);
+        buttons.push(remove);
+        row.append(text, remove);
+        list.append(row);
+      }
+      section.append(listHeading, list);
+    }
+    if (buttons.length === 0) {
+      const empty = document.createElement('p'); empty.className = 'proposals-empty supporting-description'; empty.textContent = 'No items added yet. Lists on the measurement pages have an “Add your own…” entry.';
+      section.append(empty);
+    }
+    return { heading, buttons };
+  }
+
+  paint();
+  return section;
+}
+
 export const settingsStep = {
   id: 'settings', title: 'Settings', utility: true,
   render(main, store, options = {}) {
@@ -77,6 +130,6 @@ export const settingsStep = {
     const version = document.createElement('p');
     version.className = 'proposals-empty supporting-description';
     version.textContent = `Version ${APP_VERSION}`;
-    main.append(title, intro, actions, storageNote, version);
+    main.append(title, intro, actions, storageNote, customItemsSection(store, options.optionLists), version);
   },
 };

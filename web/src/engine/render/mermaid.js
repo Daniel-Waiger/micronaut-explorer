@@ -42,6 +42,7 @@ function designSummary(design) {
   }
   if (design.biologicalReplicates) parts.push(`${design.biologicalReplicates} bio rep(s)`);
   if (design.technicalReplicates) parts.push(`${design.technicalReplicates} tech rep(s)`);
+  if (design.replicatesNotApplicable) parts.push('replicates not applicable');
   return parts.length > 0 ? parts.join(', ') : 'no design axes set yet';
 }
 
@@ -64,7 +65,7 @@ export function renderMermaid(doc) {
       assay.readout.state === 'known'
         ? `Readout: ${assay.readout.label}`
         : assay.readout.state === 'unrecognized'
-          ? `Readout: ${assay.readout.text} (unrecognized)`
+          ? `Readout: ${assay.readout.text}`
           : 'Readout: not answered yet';
     lines.push(`  ${aId} --> ${readoutId}(${mermaidLabel(readoutText)})`);
 
@@ -76,7 +77,8 @@ export function renderMermaid(doc) {
 
     const controlsId = nodeId(aId, 'controls');
     const controlCount = assay.controls.panel.length + assay.controls.readout.length;
-    lines.push(`  ${designId} --> ${controlsId}{${mermaidLabel(`${controlCount} control(s)`)}}`);
+    const controlText = controlCount === 0 && assay.controls.panelMessage ? 'see plan' : `${controlCount} control(s)`;
+    lines.push(`  ${designId} --> ${controlsId}{${mermaidLabel(controlText)}}`);
 
     const filesId = nodeId(aId, 'files');
     lines.push(`  ${controlsId} --> ${filesId}([${mermaidLabel(`${assay.filenames.length} planned filename(s)`)}])`);

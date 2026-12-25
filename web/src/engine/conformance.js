@@ -5,10 +5,12 @@ import { assayView } from '../core/assay.js';
 import { conditionIssues } from './conditions.js';
 import { effectiveNamingFields, planFilenames, studyNameIssues } from './plan.js';
 import { finalizeFields } from './naming.js';
+import { namingConfigForView } from './namingConfig.js';
 import { DEFAULT_PROFILE, validateFields, validateTargetPath } from './validation.js';
 import { flagPanelOverlaps, resolveMeasurementFluorophores } from './spectra.js';
 import { normalizeSpilloverAcks } from './panelAssembly.js';
 import { assayLabel } from './studydoc.js';
+import { usesFluorescencePanel } from '../core/technique.js';
 import { classifyConformanceIssue } from './decisionTriage.js';
 
 function tagged(issues, section) {
@@ -101,8 +103,9 @@ export function checkConformance(experiment, kb, config, baseTemplate) {
     const issues = [];
 
     issues.push(...tagged(conditionIssues(design), 'design'));
-    const finalized = finalizeFields('experiment.tif', effectiveNamingFields(view), config);
-    const incomplete = defaultPlaceholderIssues(finalized, config);
+    const viewConfig = namingConfigForView(view, config);
+    const finalized = finalizeFields('experiment.tif', effectiveNamingFields(view), viewConfig);
+    const incomplete = defaultPlaceholderIssues(finalized, viewConfig);
     const namingErrors = splitNamingIssues(validateFields(finalized, DEFAULT_PROFILE), incomplete);
     issues.push(...tagged(namingErrors, 'naming'));
     issues.push(...tagged(incomplete, 'incomplete'));
@@ -115,7 +118,7 @@ export function checkConformance(experiment, kb, config, baseTemplate) {
     // deduped like the path-length warnings just above, so Review sees the
     // exact same message Design shows.
     const sanitizationMessages = new Map();
-    for (const entry of planFilenames(view, config)) {
+    for (const entry of planFilenames(view, viewConfig)) {
       if (!entry.filename) continue;
       for (const issue of validateTargetPath(entry.filename)) {
         pathMessages.set(issue.message, issue);
@@ -143,7 +146,14 @@ export function checkConformance(experiment, kb, config, baseTemplate) {
     // clearable (a per-pair acknowledgement downgrades error to warning)
     // without making it silently disappear.
     const acknowledged = normalizeSpilloverAcks(view.panel && view.panel.spillover && view.panel.spillover.acknowledged);
-    const flags = flagPanelOverlaps(overlapEntries, overlapRules, { acknowledged });
+    // Spillover is a fluorescence fact: for any other technique the labels
+    // and saved channels are not evaluated (and are left untouched).
+    // 'info' flags (separable by sequential acquisition) stay on the Panel
+    // step only: nothing could clear them, so they must not move a study to
+    // needs-review.
+    const flags = usesFluorescencePanel(view)
+      ? flagPanelOverlaps(overlapEntries, overlapRules, { acknowledged }).filter((flag) => flag.severity !== 'info')
+      : [];
     issues.push(
       ...tagged(
         flags.map((flag) => ({

@@ -18,6 +18,7 @@
 // stay written against the flat v2 shape forever.
 
 import { emptyAssay, isAssayScopedPath } from './assay.js';
+import { normalizeCustomOptions } from './customOptions.js';
 import { shortId, uuid } from './ids.js';
 import { canOverwrite, isEmptyValue, tierOf } from './provenance.js';
 import { getPath } from './paths.js';
@@ -125,6 +126,8 @@ export function emptyExperiment() {
       skipped: [],
     },
     derived: {},
+    // The user's own additions to the pick-lists, {listId: string[]}.
+    customOptions: {},
     interview: {
       turns: [],
       currentStep: null,
@@ -458,6 +461,15 @@ function normalizePanelSpillover(experiment) {
   return changed ? { ...experiment, assays } : experiment;
 }
 
+// customOptions was added without a schemaVersion bump, so it is defaulted
+// and cleaned on every load; identity is preserved when already clean.
+function normalizeStudyCustomOptions(current) {
+  if (!current || typeof current !== 'object') return current;
+  const customOptions = normalizeCustomOptions(current.customOptions);
+  if (JSON.stringify(customOptions) === JSON.stringify(current.customOptions)) return current;
+  return { ...current, customOptions };
+}
+
 // Resolve a provenance slot key to the value it currently tags. Most slot
 // keys are ordinary core/paths.js paths (`researchQuestion`,
 // `assays[0].design.groups`); assay-tier slots are id-addressed instead
@@ -580,6 +592,7 @@ export function migrate(obj) {
   current = normalizeStudyIdentity(current);
   current = normalizePanelSpillover(current);
   current = normalizeEmptySlotProvenance(current);
+  current = normalizeStudyCustomOptions(current);
   const meta = current && current.meta && typeof current.meta === 'object' ? current.meta : {};
   if (STUDY_ORIGINS.has(meta.origin)) return current;
   return { ...current, meta: { ...meta, origin: 'user' } };

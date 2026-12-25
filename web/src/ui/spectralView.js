@@ -456,7 +456,7 @@ export function renderSpectralView(container, entries, overlapRules, interaction
     spectralViewElement(
       'p',
       'spectral-view-caption',
-      'Normalized Gaussian curves are schematic from each fluorophore’s emission peak and drafted width -- not measured spectra or quantitative bleed-through. Filter bands show a 30 nm default band centred on the emission peak until you enter your microscope’s actual filter -- replace it with that.'
+      `Curves are schematic bells drawn from each fluorophore’s emission peak and a drafted width; they are not measured spectra. Each band is the detection filter entered for that channel, or a ${Number.isFinite(overlapRules && overlapRules.filterBandDefaultNm) ? overlapRules.filterBandDefaultNm : 30} nm default centred on the emission peak until you enter the instrument’s real filter. The overlap estimate above is computed from these same curves and bands.`
     )
   );
 
