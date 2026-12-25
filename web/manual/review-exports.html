@@ -60,11 +60,11 @@
 
       <section>
         <h2 id="planner-checks">Export checks: the readiness verdict</h2>
-        <p>The <strong>Export checks</strong> section gives one verdict for the whole study, composed from every validator the app already runs elsewhere (naming format checks, design/condition issues, spectral-overlap flags, path-length warnings, and unanswered required fields):</p>
+        <p>The <strong>Export checks</strong> section gives one verdict for the whole study, composed from every validator the app already runs elsewhere (naming format checks, design/condition issues, spillover pairs that block or are acknowledged, path-length warnings, and unanswered required fields):</p>
         <ul>
           <li><strong>All export checks pass</strong> — nothing blocking. If any open decisions remain (see Decisions above), the verdict names how many, even though none of them are blocking an export.</li>
           <li><strong>Needs review: N incomplete or provisional item(s) remain</strong> — nothing blocking, but some fields are still placeholders or warnings worth a look.</li>
-          <li><strong>Blocked: N issue(s) need correction before final export</strong> — at least one real error (an invalid naming value, for instance) exists somewhere in the study.</li>
+          <li><strong>Blocked: N issue(s) need correction before final export</strong> — at least one real error (an invalid naming value or an unacknowledged spillover pair, for instance) exists somewhere in the study. The blocking items are listed under the verdict.</li>
         </ul>
         <p>Directly under the verdict, a standing disclaimer keeps the scope honest: <em>"Export checks do not validate scientific validity, statistical power, ethics approval, biosafety, or instrument suitability, and they do not check your Study map decisions (research question, system, comparison mode, or experimental unit) -- see Decisions above for those."</em> A clean verdict means Micronaut's own checks passed — nothing more.</p>
         <div class="callout why"><p><strong>🔍 Why it works this way.</strong> This is the same conformance engine that flags naming errors on <a href="validation-naming.html">Data plan</a> and design issues on <a href="conditions-controls.html">Samples &amp; design</a> — Review doesn't run a second, separate opinion, it just collects the one verdict in one place.</p></div>
@@ -72,8 +72,8 @@
 
       <section>
         <h2 id="per-measurement">Each measurement, expanded</h2>
-        <p>Below the study-wide sections, every measurement gets its own collapsible entry: its readout, modality, specimen (when set), design summary, any design issues, its controls (grouped as panel-derived and readout-specific — an empty controls list is always labelled, never silently blank), any study-specific notes for its current stage, and its full list of planned filenames. A <strong>Download bench card (.md)</strong> button sits on each measurement's own entry — see <a href="#exports">Exports</a> below.</p>
-        <p>A <strong>"Before the full study: a general checklist"</strong> section further down shows the same fixed five-stage execution ladder for every study (idea → pilot → validate controls → fix acquisition settings → advanced modality), with any measurement-specific notes attached to the relevant stage.</p>
+        <p>Below the study-wide sections, every measurement gets its own collapsible entry: its readout, modality, technique family, the acquisition settings you entered that apply to that family, specimen (when set), design summary, any design issues, its controls (grouped as panel-derived and readout-specific — an empty controls list is always labelled, never silently blank; stain and label controls are suggested only for fluorescence measurements), any study-specific notes for its current stage, and its full list of planned filenames. A <strong>Download bench card (.md)</strong> button sits on each measurement's own entry — see <a href="#exports">Exports</a> below.</p>
+        <p>A <strong>"Before the full study: a general checklist"</strong> section further down shows the same five stages for every study: Question and feasibility; Pilot on the simplest sufficient setup; Check that your controls behave; Fix acquisition settings and check the design; Scale up, or move to a specialised instrument. Measurement-specific notes appear with each measurement.</p>
       </section>
 
       <section>
@@ -83,21 +83,21 @@
           <table>
             <thead><tr><th>Export</th><th>What it is</th></tr></thead>
             <tbody>
-              <tr><td><strong>Markdown (.md)</strong></td><td>The full study write-up as plain-text Markdown — readout, design, controls, filenames, and the ladder, for every measurement.</td></tr>
+              <tr><td><strong>Markdown (.md)</strong></td><td>The full study write-up as plain-text Markdown: the system or material, experimental unit, comparison and Research brief text, then each measurement's readout, family and acquisition settings, design, controls and filenames, and the checklist.</td></tr>
               <tr><td><strong>Study map (.svg)</strong></td><td>The study diagram above, saved as a standalone, openable SVG image.</td></tr>
               <tr><td><strong>File manifest (.csv)</strong></td><td>One row per planned filename, with its group, factors, and replicate numbers — the spreadsheet-ready version of the planned-name lists.</td></tr>
-              <tr><td><strong>Study report data (.json, not importable)</strong></td><td>A full raw-data dump of the study document used to build everything else on this page. Despite the extension, this is a report, not a save file — it can't be brought back in with Import project backup; use Settings' <strong>Project backup (.micronaut.json, importable)</strong> for that (see <a href="saving-privacy.html#backups">Project backups</a>).</td></tr>
+              <tr><td><strong>Study report data (.json, not importable)</strong></td><td>A full raw-data dump of the study document used to build everything else on this page, including the study context and Research brief text. Despite the extension, this is a report, not a save file — it can't be brought back in with Import project backup; use Settings' <strong>Project backup (.micronaut.json, importable)</strong> for that (see <a href="saving-privacy.html#backups">Project backups</a>).</td></tr>
             </tbody>
           </table>
         </div>
         <p>Two more actions sit alongside the export menu:</p>
         <ul>
-          <li><strong>Copy prompt for your own LLM</strong> — copies an instruction preamble, ground rules that keep a model from inventing a marker or setting, your study as JSON, and the decisions Micronaut can tell haven't been made yet, all in one block. Paste it into whatever LLM you already use; nothing is sent from the app itself, and nothing the model replies is read back into your study automatically — you read the reply and act on it yourself.</li>
+          <li><strong>Copy prompt for your own LLM</strong> — copies an instruction preamble, ground rules that keep a model from inventing a marker or setting, your study as JSON, and the open decisions Micronaut can see, including export checks that are blocking, all in one block. Paste it into whatever LLM you already use; nothing is sent from the app itself, and nothing the model replies is read back into your study automatically — you read the reply and act on it yourself.</li>
           <li><strong>Print / Save as PDF</strong> — opens your browser's own print dialog over this page, which any browser can save as a PDF.</li>
         </ul>
         <h3 id="bench-card">Bench cards</h3>
-        <p>A per-measurement <strong>Download bench card (.md)</strong> button (on each measurement's own entry above) produces a separate, compact, print-oriented single-measurement summary: channels, controls with their reasons, and two worked filename examples — meant to sit next to you at the bench, not the whole study document.</p>
-        <div class="callout tip"><p><strong>💡 Tip.</strong> The bench-schedule (.ics) calendar file is a different export, generated on each measurement's <strong>Data plan</strong> section from your own timing answers, not from Review. See <a href="validation-naming.html">Validation &amp; Naming</a> for the naming/data-plan page, and this measurement's Data plan section for the Download schedule button itself.</p></div>
+        <p>A per-measurement <strong>Download bench card (.md)</strong> button (on each measurement's own entry above) produces a separate, compact, print-oriented single-measurement summary: channels (fluorescence measurements), family and acquisition settings, controls with their reasons, and two worked filename examples — meant to sit next to you at the bench, not the whole study document.</p>
+        <div class="callout tip"><p><strong>💡 Tip.</strong> The bench-schedule (.ics) calendar file is a different export, generated on each measurement's <strong>Data plan</strong> section from your own timing answers (Sample preparation, Mounting / loading, Acquisition, Analysis), not from Review. See <a href="validation-naming.html">Validation &amp; Naming</a> for the naming/data-plan page, and this measurement's Data plan section for the Download schedule button itself.</p></div>
       </section>
 
       <section>
