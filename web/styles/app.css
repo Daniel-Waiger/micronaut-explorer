@@ -5605,3 +5605,10 @@ td, th { border-color: var(--line); }
   border-color: var(--accent);
   color: var(--accent);
 }
+
+/* Spillover notes: overlap that acquiring one channel at a time should
+   separate. Quieter than .issue-warning -- nothing to fix or acknowledge. */
+.issue-info {
+  color: var(--muted);
+  background: var(--surface-muted);
+}

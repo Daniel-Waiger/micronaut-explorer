@@ -50,6 +50,7 @@ import {
   flagPanelOverlaps,
   MAX_PLAUSIBLE_PEAK_NM,
   MIN_PLAUSIBLE_PEAK_NM,
+  panelDetectionBand,
   resolveMarkerToken,
   resolveMeasurementFluorophores,
   SPILLOVER_ACK_REASON_LABELS,
@@ -66,7 +67,6 @@ import {
   CONJUGATION_MODES,
   channelSpectralField,
   defaultChannelFilterPair,
-  effectiveChannelFilterPair,
   effectiveChannelColor,
   emptyChannel,
   FILTER_BANDWIDTH_BOUNDS_NM,
@@ -105,8 +105,9 @@ const REVIEW_STATUS_LABELS = {
 };
 
 const SPILLOVER_ACK_REASON_OPTIONS = [
-  ['sequential-acquisition', 'Sequential acquisition (dyes not imaged together)'],
+  ['sequential-acquisition', 'Sequential acquisition (one channel at a time)'],
   ['filter-separated', 'Filter-separated on the microscope'],
+  ['spectral-unmixing', 'Spectral unmixing'],
   ['other', 'Other'],
 ];
 
@@ -311,6 +312,11 @@ export function createPanelStep(kb) {
         }
       }
 
+      function resolveDerived() {
+        view = assayView(store.get(), assayId);
+        ({ source, panelState, entries } = resolveMeasurementFluorophores(view, kb));
+      }
+
       function writeChannels(channels) {
         const { path, slotKey } = scopeWrite(store.get(), 'panel.channels', assayId);
         store.setPath(path, channels, 'user', { slotKey });
@@ -372,8 +378,28 @@ export function createPanelStep(kb) {
         const priorChannels = currentChannels();
         writeChannels(channels);
         renderChannelsList();
+        // The dyes may have changed: the verdicts must follow the plot.
+        resolveDerived();
+        renderFluorophoresDerived();
         refreshSpectralView();
         restoreChannelFocus(focusKey, priorChannels);
+      }
+
+      // The plot draws the band the spillover estimate integrates
+      // (engine/spectra.js panelDetectionBand), so the picture and the verdict
+      // cannot disagree. An entry with no band (no filter and no known peak)
+      // carries two nulls, which draw nothing.
+      function withPlotBand(entry, color) {
+        const band = panelDetectionBand(entry, kb.overlapRules);
+        const drawable = Number.isFinite(band.startNm) && Number.isFinite(band.endNm);
+        // Rounded to 0.01 nm only so float noise never reaches a label.
+        const tidy = (nm) => Math.round(nm * 100) / 100;
+        return {
+          ...entry,
+          color,
+          filterCenterNm: drawable ? tidy((band.startNm + band.endNm) / 2) : null,
+          filterBandwidthNm: drawable ? tidy(band.endNm - band.startNm) : null,
+        };
       }
 
       function resolvedChannelEntry(channel) {
@@ -381,22 +407,19 @@ export function createPanelStep(kb) {
         const resolved = token
           ? resolveMarkerToken(token, kb.index, kb.markersKb, kb.spectra)
           : { token: 'Unnamed channel', canonical: null, state: 'unrecognized' };
-        const effectiveFilter = effectiveChannelFilterPair(
-          channel,
-          resolved.state === 'known' ? resolved.emissionPeakNm : null,
-          kb.overlapRules
-        );
         // Same effective-color computation as the channel row's own swatch
         // (appendColorControls) -- the spectral view and the row it came
         // from can never show a channel in two different colors.
         const computedColor = resolved.state === 'known' ? wavelengthToColor(resolved.emissionPeakNm) : null;
-        return {
-          ...resolved,
-          channelId: channel.id,
-          filterCenterNm: effectiveFilter ? effectiveFilter.filterCenterNm : null,
-          filterBandwidthNm: effectiveFilter ? effectiveFilter.filterBandwidthNm : null,
-          color: effectiveChannelColor(channel, computedColor),
-        };
+        return withPlotBand(
+          {
+            ...resolved,
+            channelId: channel.id,
+            filterCenterNm: channel.filterCenterNm,
+            filterBandwidthNm: channel.filterBandwidthNm,
+          },
+          effectiveChannelColor(channel, computedColor)
+        );
       }
 
       function refreshSpectralView() {
@@ -404,19 +427,18 @@ export function createPanelStep(kb) {
         // The free-text path has no channel to override color on -- the
         // wavelength-derived default (same as its row's read-only swatch)
         // is the only color available, same posture as appendRow's swatch.
+        // It applies whenever no channel names a dye (the same source the
+        // spillover estimate reads); a filter entered on such a channel is
+        // still drawn.
         const plotEntries =
-          channels.length > 0
+          source === 'channels'
             ? channels.map(resolvedChannelEntry)
-            : entries.map((entry) => {
-                const defaultFilter =
-                  entry.state === 'known' ? defaultChannelFilterPair(entry.emissionPeakNm, kb.overlapRules) : null;
-                return {
-                  ...entry,
-                  color: entry.state === 'known' ? wavelengthToColor(entry.emissionPeakNm) : null,
-                  filterCenterNm: defaultFilter ? defaultFilter.filterCenterNm : null,
-                  filterBandwidthNm: defaultFilter ? defaultFilter.filterBandwidthNm : null,
-                };
-              });
+            : [
+                ...entries.map((entry) =>
+                  withPlotBand(entry, entry.state === 'known' ? wavelengthToColor(entry.emissionPeakNm) : null)
+                ),
+                ...channels.filter((channel) => channel.filterCenterNm !== null).map(resolvedChannelEntry),
+              ];
         renderSpectralView(spectralHost, plotEntries, kb.overlapRules, spectralViewState);
       }
 
@@ -692,8 +714,8 @@ export function createPanelStep(kb) {
         const filterHint = document.createElement('span');
         filterHint.className = 'panel-filter-hint';
         filterHint.textContent = computedFilterDefault
-          ? 'Suggested from this fluorophore’s emission peak -- edit to match the microscope’s actual detection filter values.'
-          : 'Optional; both values are required. Use the microscope’s actual detection filter values.';
+          ? 'Suggested from this fluorophore’s emission peak -- entering the instrument’s actual detection filter values changes the spillover estimate.'
+          : 'Optional; both values are required. Entering the instrument’s actual detection filter values changes the spillover estimate.';
         filterRow.appendChild(filterHint);
 
         function writeFilterPair() {
@@ -925,10 +947,10 @@ export function createPanelStep(kb) {
           flagsHeading.textContent = 'Spillover flags';
           fluorophoresDerivedHost.appendChild(flagsHeading);
 
-          if (flags.length > 0) {
+          function appendFlagList(listed) {
             const issuesList = document.createElement('ul');
             issuesList.className = 'issues-list';
-            for (const flag of flags) {
+            for (const flag of listed) {
               const li = document.createElement('li');
               li.className = 'issue issue-' + flag.severity;
               const text = document.createElement('span');
@@ -938,14 +960,26 @@ export function createPanelStep(kb) {
               issuesList.appendChild(li);
             }
             fluorophoresDerivedHost.appendChild(issuesList);
-          } else {
+          }
+
+          const issueFlags = flags.filter((flag) => flag.severity !== 'info');
+          const noteFlags = flags.filter((flag) => flag.severity === 'info');
+          if (issueFlags.length > 0) appendFlagList(issueFlags);
+          if (noteFlags.length > 0) {
+            const notesHeading = document.createElement('div');
+            notesHeading.className = 'proposals-heading';
+            notesHeading.textContent = 'Separable by acquiring one channel at a time';
+            fluorophoresDerivedHost.appendChild(notesHeading);
+            appendFlagList(noteFlags);
+          }
+          if (flags.length === 0) {
             const knownCount = entries.filter((e) => e.state === 'known').length;
             const noFlags = document.createElement('p');
             noFlags.className = 'panel-empty';
             const sourceSuffix = source === 'channels' ? ' (from Panel assembly)' : ' (from the Labels / contrast field)';
             noFlags.textContent =
               knownCount > 0
-                ? `No spectral-proximity conflicts among ${knownCount} recognized fluorophore(s)${sourceSuffix}.`
+                ? `No pair is above the overlap estimate’s threshold among ${knownCount} recognized fluorophore(s)${sourceSuffix}. This does not clear the panel -- check it against real spectra and your filter set.`
                 : 'No recognized fluorophores with spectral data yet -- see the states above.';
             fluorophoresDerivedHost.appendChild(noFlags);
           }
@@ -1069,7 +1103,7 @@ export function createPanelStep(kb) {
         const explainer = document.createElement('p');
         explainer.className = 'proposals-empty supporting-description';
         explainer.textContent =
-          'A qualitative check for spectral spillover across this measurement’s fluorophores -- excitation/emission peak proximity only, not a spectral-overlap integral.';
+          'An estimate of how much of each detection band’s light could come from another dye, from schematic emission curves and the detection filters shown below. It is a planning aid, not a measurement: real spectra, brightness and your detector are not modelled.';
         fluorophoresSection.appendChild(explainer);
 
         fluorophoresDerivedHost = document.createElement('div');
@@ -1126,8 +1160,7 @@ export function createPanelStep(kb) {
       }
 
       function paintDerived() {
-        view = assayView(store.get(), assayId);
-        ({ source, panelState, entries } = resolveMeasurementFluorophores(view, kb));
+        resolveDerived();
 
         const showFluorescence = usesFluorescencePanel(view);
         placeFluorescenceSections(showFluorescence);
