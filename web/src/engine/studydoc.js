@@ -169,6 +169,16 @@ function acquisitionSummary(view, questions) {
   };
 }
 
+/** Wording of the two decided comparison structures; 'not-decided' has none. */
+export const COMPARISON_MODE_LABELS = Object.freeze({
+  groups: 'Compares groups or treatments',
+  observational: 'Observational study',
+});
+
+function studyContextText(value) {
+  return typeof value === 'string' ? value.trim() : '';
+}
+
 /**
  * Build the full study document. `kb` is the shaped knowledge pack
  * (engine/kbpack.js's shapeAppKb output: readouts, controlRules, stages,
@@ -194,6 +204,8 @@ export function buildStudyDocument(experiment, kb, config, baseTemplate) {
   const markersKb = kb && kb.markersKb;
   const spectra = kb && kb.spectra;
   const { questions } = loadQuestions(kb && kb.questions);
+  const context = exp.studyContext || {};
+  const comparisonMode = studyContextText(context.comparisonMode);
 
   const assayDocs = assays.map((assay, index) => {
     const view = assayView(exp, assay.id);
@@ -338,6 +350,11 @@ export function buildStudyDocument(experiment, kb, config, baseTemplate) {
     study: {
       title: (exp.meta && exp.meta.title) || '',
       researchQuestion: exp.researchQuestion || '',
+      system: studyContextText(context.system),
+      experimentalUnit: studyContextText(context.experimentalUnit),
+      comparisonMode,
+      comparisonLabel: Object.hasOwn(COMPARISON_MODE_LABELS, comparisonMode) ? COMPARISON_MODE_LABELS[comparisonMode] : '',
+      narrative: studyContextText(exp.narrative && exp.narrative.text),
     },
     // The fixed 5-stage "how to run this project" backbone, ONCE for the
     // whole study -- see the stageNotes comment above for why this is

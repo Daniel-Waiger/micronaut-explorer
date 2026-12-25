@@ -30,12 +30,15 @@
 // produces -- one serialization, not two that could drift.
 
 import { renderJson } from './json.js';
+import { isBlockingSeverity } from '../conformance.js';
 
 const PREAMBLE = [
   'You are reviewing an imaging or measurement experiment plan produced by Micronaut Planner.',
-  'The JSON below is the complete plan: measurements, readouts, modality, design axes,',
-  'acquisition settings, recommended controls (each with the reason it was recommended),',
-  'the fluorophore panel where the technique uses one, and every planned filename.',
+  'The JSON below is the plan as entered: the study question and context,',
+  'measurements, readouts, modality, design axes, acquisition settings,',
+  'recommended controls (each with the reason it was recommended), the fluorophore panel',
+  'where the technique uses one, and every planned filename.',
+  'Anything not in it has not been decided or is not recorded by the planner.',
   'A measurement is one observation or analysis used to answer the study question; some disciplines call it an assay.',
   'For compatibility, the machine-readable JSON keeps its measurements under the "assays" key.',
   '',
@@ -60,6 +63,20 @@ const DECISION_TIER_LABELS = {
 
 const MAX_PROMPT_DECISIONS_PER_TIER = 8;
 
+function promptDecisionText(value) {
+  return typeof value === 'string' ? value.replace(/\s*[\r\n]+\s*/g, ' ').trim() : '';
+}
+
+// Map decisions carry `label` and `reason`; export-check items carry only a
+// `message`, which then stands as the whole line.
+function promptDecisionLine(item) {
+  const label = promptDecisionText(item?.label);
+  const reason = promptDecisionText(item?.reason);
+  if (label) return `- ${label}${reason ? ` -- ${reason}` : ''}`;
+  const text = promptDecisionText(item?.message) || reason;
+  return text ? `- ${text}` : null;
+}
+
 // Turn the triage projection into a short, plainly-worded section. Bounded and
 // TOTAL: a malformed or absent triage simply contributes no section rather
 // than throwing inside a clipboard handler.
@@ -70,14 +87,12 @@ function renderOpenDecisions(decisions) {
     if (!group || !Array.isArray(group.items) || group.items.length === 0) continue;
     if (group.tier === 'later') continue; // Not worth a model's attention yet.
     const heading = DECISION_TIER_LABELS[group.tier] || 'Open decisions';
-    const items = group.items
-      .slice(0, MAX_PROMPT_DECISIONS_PER_TIER)
-      .map((item) => {
-        const label = typeof item?.label === 'string' && item.label.trim() ? item.label.trim() : null;
-        if (!label) return null;
-        const reason = typeof item?.reason === 'string' && item.reason.trim() ? ` -- ${item.reason.trim()}` : '';
-        return `- ${label}${reason}`;
-      })
+    // Blocking items go first and are never cut by the cap.
+    const blocking = group.items.filter((item) => isBlockingSeverity(item?.severity));
+    const rest = group.items.filter((item) => !isBlockingSeverity(item?.severity));
+    const items = [...blocking, ...rest]
+      .slice(0, Math.max(MAX_PROMPT_DECISIONS_PER_TIER, blocking.length))
+      .map(promptDecisionLine)
       .filter(Boolean);
     if (items.length === 0) continue;
     lines.push(`${heading}:`, ...items, '');

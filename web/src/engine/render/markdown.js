@@ -17,6 +17,41 @@ function heading(level, text) {
   return `${'#'.repeat(level)} ${text}`;
 }
 
+/**
+ * Free text for the study-context lines and the Research brief: reads as
+ * typed, but cannot open a heading, table, code fence or HTML block.
+ * Leading indentation is dropped (four spaces would start a code block).
+ */
+function markdownPlainText(value) {
+  return value
+    .split(/\r\n|\r|\n/)
+    .map((line) =>
+      line
+        .trimStart()
+        // '#' headings and code fences, also behind quote or list markers.
+        .replace(/^((?:(?:>|[*+-]\s|\d+[.)]\s)\s*)*)(#|```|~~~)/, '$1\\$2')
+        // A line of only '=' or '-' turns the line above into a heading.
+        .replace(/^((?:[>*+]\s*)*)([=-][=\s-]*)$/, '$1\\$2')
+        // Table cells and HTML tags. Doubling keeps the user's own backslashes.
+        .replace(/(\\*)(\||<(?=[A-Za-z!/?]))/g, '$1$1\\$2')
+    )
+    .join('\n');
+}
+
+/** The study-level context block; nothing at all for fields left empty. */
+function studyContextSections(study) {
+  const sections = [];
+  for (const [label, value] of [
+    ['System or material', study.system],
+    ['Experimental unit', study.experimentalUnit],
+    ['Comparison', study.comparisonLabel],
+  ]) {
+    if (value) sections.push(`**${label}:** ${markdownPlainText(value).replace(/\n+/g, ' ')}`);
+  }
+  if (study.narrative) sections.push(heading(2, 'Research brief'), markdownPlainText(study.narrative));
+  return sections;
+}
+
 function bulletList(items) {
   return items.map((item) => `- ${item}`).join('\n');
 }
@@ -128,6 +163,7 @@ export function renderMarkdown(doc) {
     sections.push(heading(2, 'Research question'));
     sections.push(doc.study.researchQuestion);
   }
+  sections.push(...studyContextSections(doc.study));
   sections.push(heading(2, 'Study diagram'));
   sections.push('```mermaid\n' + renderMermaid(doc) + '\n```');
 

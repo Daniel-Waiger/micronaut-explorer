@@ -7,6 +7,7 @@ import { assayById, groupSeedLevels, scopeWrite, seedAssayGroups } from '../core
 import { shortId } from '../core/ids.js';
 import { editTagFor } from '../core/provenance.js';
 import { buildExperimentMap } from '../engine/experimentMap.js';
+import { COMPARISON_MODE_LABELS } from '../engine/studydoc.js';
 import { canonicalListValue, questionOptionGroups, rememberCustomOptions } from './optionListWiring.js';
 import { writeReadoutCanonicalIfNeeded } from './steps/describe.js';
 
@@ -250,10 +251,7 @@ export function createStudyMap({ store, router, getMap, optionLists, readouts, d
     help.textContent = 'Examples: irrigated and dry plants; amended and unamended soil; coated and uncoated food films; or a descriptive survey of surface roughness.';
     fieldset.appendChild(help);
     const currentMode = map.comparison?.mode || 'not-decided';
-    for (const choice of [
-      ['groups', 'Compares groups or treatments'],
-      ['observational', 'Observational study'],
-    ]) {
+    for (const choice of Object.entries(COMPARISON_MODE_LABELS)) {
       const label = doc.createElement('label');
       label.className = 'question-answer';
       const radio = doc.createElement('input');

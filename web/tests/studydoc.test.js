@@ -688,3 +688,80 @@ test('acquisition: malformed values never throw and are left out', () => {
   }
   assert.doesNotThrow(() => buildStudyDocument(acquisitionStudy(CONFOCAL_ACQUISITION), {}, NAMING_CONFIG, BASE_TEMPLATE));
 });
+
+// --- Study context in the model and in Markdown (task O4) -------------------
+
+function studyWithContext(narrative = 'We compare drought and irrigated plants.') {
+  const study = emptyExperiment();
+  study.studyContext = { system: 'HeLa cells', experimentalUnit: 'one culture dish', comparisonMode: 'groups' };
+  study.narrative = { ...study.narrative, text: `  ${narrative}\n` };
+  return study;
+}
+
+const buildDoc = (study) => buildStudyDocument(study, realKb(), NAMING_CONFIG, BASE_TEMPLATE);
+
+test('study carries system, experimental unit, comparison and narrative', () => {
+  const { study } = buildDoc(studyWithContext());
+  assert.equal(study.system, 'HeLa cells');
+  assert.equal(study.experimentalUnit, 'one culture dish');
+  assert.equal(study.comparisonMode, 'groups');
+  assert.equal(study.comparisonLabel, 'Compares groups or treatments');
+  assert.equal(study.narrative, 'We compare drought and irrigated plants.');
+});
+
+test('study context fields are empty strings on a blank or malformed study', () => {
+  const blank = buildDoc(emptyExperiment()).study;
+  assert.deepEqual(
+    [blank.system, blank.experimentalUnit, blank.comparisonMode, blank.comparisonLabel, blank.narrative],
+    ['', '', 'not-decided', '', '']
+  );
+  for (const bad of [undefined, {}, { studyContext: 'x', narrative: 7 }, { studyContext: { system: 3, comparisonMode: 'toString' }, narrative: { text: [] } }]) {
+    const { study } = buildDoc(bad);
+    assert.deepEqual([study.system, study.experimentalUnit, study.comparisonLabel, study.narrative], ['', '', '', '']);
+  }
+});
+
+test('renderMarkdown prints the study context only when it is filled in', () => {
+  const markdown = renderMarkdown(buildDoc(studyWithContext()));
+  assert.match(markdown, /^\*\*System or material:\*\* HeLa cells$/m);
+  assert.match(markdown, /^\*\*Experimental unit:\*\* one culture dish$/m);
+  assert.match(markdown, /^\*\*Comparison:\*\* Compares groups or treatments$/m);
+  assert.match(markdown, /^## Research brief\n\nWe compare drought and irrigated plants\.$/m);
+  const blank = renderMarkdown(buildDoc(emptyExperiment()));
+  assert.doesNotMatch(blank, /System or material|Experimental unit:|Comparison:|Research brief\n/);
+});
+
+test('a narrative cannot inject headings, table rows, fences or HTML into the Markdown', () => {
+  const narrative = [
+    '# heading',
+    '- ## in a list',
+    '| a | b |',
+    '|---|---|',
+    'setext',
+    '---',
+    '    ```',
+    '<h1>html</h1>',
+    'sample #3 at < 5 um',
+  ].join('\n');
+  const markdown = renderMarkdown(buildDoc(studyWithContext(narrative)));
+  const section = markdown.split('## Research brief\n\n')[1].split('\n\n## Study diagram')[0];
+  assert.equal(section, [
+    '\\# heading',
+    '- \\## in a list',
+    '\\| a \\| b \\|',
+    '\\|---\\|---\\|',
+    'setext',
+    '\\---',
+    '\\```',
+    '\\<h1>html\\</h1>',
+    'sample #3 at < 5 um',
+  ].join('\n'));
+});
+
+test('renderJson includes the study context fields', () => {
+  const json = JSON.parse(renderJson(buildDoc(studyWithContext())));
+  assert.equal(json.study.experimentalUnit, 'one culture dish');
+  assert.equal(json.study.system, 'HeLa cells');
+  assert.equal(json.study.comparisonLabel, 'Compares groups or treatments');
+  assert.equal(json.study.narrative, 'We compare drought and irrigated plants.');
+});
