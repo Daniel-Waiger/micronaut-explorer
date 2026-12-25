@@ -74,7 +74,10 @@ function promptDecisionLine(item) {
   const reason = promptDecisionText(item?.reason);
   if (label) return `- ${label}${reason ? ` -- ${reason}` : ''}`;
   const text = promptDecisionText(item?.message) || reason;
-  return text ? `- ${text}` : null;
+  // An export-check message does not say which measurement it is about, and
+  // the same message can repeat across measurements.
+  const where = promptDecisionText(item?.assayLabel);
+  return text ? `- ${where ? `${where}: ` : ''}${text}` : null;
 }
 
 // Turn the triage projection into a short, plainly-worded section. Bounded and

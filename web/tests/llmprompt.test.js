@@ -114,6 +114,10 @@ test('a blocking spillover pair reaches the decisions section through the real t
   const decisions = section.split('--- QUESTIONS TO CONSIDER ---')[0];
   assert.match(decisions, /ALEXA488/);
   assert.match(decisions, /FITC/);
+  // With several measurements the same export-check message can repeat, so
+  // each such line names the measurement it is about.
+  const line = decisions.split('\n').find((l) => l.includes('ALEXA488'));
+  assert.ok(line.startsWith(`- ${assay.label}: `), line);
 });
 
 test('items without a label fall back to their text, and a blocking one is not cut by the per-tier cap', () => {
