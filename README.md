@@ -64,9 +64,16 @@ Utilities
 - **Measurement** — opening a row gives you that measurement's whole plan on one
   scroll, because these three decide each other:
   - *Samples & design* — groups, replication, and the conditions they generate.
-  - *Acquisition* — modality, panel, and readouts/controls, with modality-specific
+  - *Acquisition* — modality first, grouped by family (fluorescence light,
+    label-free light, electron, scanning probe, spectroscopy, other), then the
+    settings for that family (such as objective, detectors, accelerating
+    voltage or probe), picked from generic lists you can extend
+    (`web/kb/optionLists.json`, drafted and not reviewed by a specialist). Your
+    added items are saved with the study and removed under Settings. Also
+    panel and readouts/controls, with modality-specific
     advice (STED / confocal / widefield / light-sheet / SEM-TEM / Raman) from a
-    rules knowledge base (`web/kb/advisor.json`), plus the **Color panel**: a
+    rules knowledge base (`web/kb/advisor.json`), plus, for fluorescence
+    measurements only, the **Color panel**: a
     qualitative spectral-spillover advisor over the measurement's fluorophores
     (excitation/emission peak-proximity flags, not a spectral-overlap integral;
     of the 157 entries in `web/kb/spectra.json`, 143 cite a vendor or publication
@@ -77,9 +84,10 @@ Utilities
     optional structured panel editor lets you name each channel's target and
     conjugation mode (direct antibody / indirect / genetically encoded / a
     direct-binding probe / self-labeling tag) — the fact-precise alternative to the
-    free-text markers field, and what lets the controls engine tell whether an
+    free-text Labels / contrast field, and what lets the controls engine tell whether an
     antibody is actually involved.
-  - *Data plan* — the filename convention built from the finished design, reusing
+  - *Data plan* — the filename convention built from the finished design (label
+    and magnification parts are required only where the technique has them), reusing
     Classic's naming/validation logic ported to JS, plus a one-click **Download
     schedule (.ics)** export of the measurement's timing (built from the same
     timing interview) that imports into any calendar app.
@@ -88,7 +96,7 @@ Utilities
   scientific validity, statistical power, ethics approval, biosafety, or
   instrument suitability, and it does not check your Study map decisions;
   see Decisions for those), a deterministic walkthrough, a staged progression
-  ladder (idea → advanced modality), and downloads: Markdown, an SVG study
+  ladder (question and feasibility → scale-up), and downloads: Markdown, an SVG study
   map, a CSV file manifest, a raw-data JSON
   dump, a per-measurement print-oriented bench card, and a separate **Copy prompt for
   your own LLM** action (+ the study as JSON) for discussing the finished plan

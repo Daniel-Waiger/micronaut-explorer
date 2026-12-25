@@ -25,12 +25,8 @@ import { isEmptyValue } from '../core/provenance.js';
 // fields get one, chosen because they are the highest-leverage/least
 // self-explanatory boxes on this step for a first-time user.
 //
-// modality's text is compressed from web/kb/advisor.json's existing rule
-// bodies (sted-photostability, sted-pixel-nyquist, confocal-pinhole,
-// confocal-sequential-scanning, widefield-thick-sample-blur,
-// widefield-live-cell-strength, lightsheet-data-volume,
-// em-markers-are-contrast-agents, raman-label-free-tradeoff) -- no new
-// domain facts, just a compact contrast of what's already there.
+// modality's text is a plain contrast of the technique families, NOT sourced
+// from the KB.
 // smallestFeatureNm's Nyquist-sampling sentence is compressed from
 // advisor.json's `smallest-feature-pixel-size` rule; the nanometer
 // reference figures below it are a plain factual explainer NOT sourced
@@ -40,11 +36,10 @@ import { isEmptyValue } from '../core/provenance.js';
 // also NOT KB-sourced.
 const FIELD_CHOOSER_HELP = {
   'acquisition.modality':
-    'Confocal is the default choice for most fixed or live samples -- a good balance of speed and optical sectioning. ' +
-    'STED trades speed and dye photostability for much higher (tens-of-nanometer) resolution, worth it only if you ' +
-    'truly need sub-diffraction detail. Widefield has no optical sectioning but is gentler on dim, photosensitive, or ' +
-    "fast live samples; light-sheet suits large or long-timelapse specimens. SEM/TEM (structural, contrast-agent " +
-    "based) and Raman (label-free, chemical) answer questions a fluorescence microscope can't.",
+    'Pick the technique that will produce this measurement. Light microscopy techniques differ mainly in sectioning, ' +
+    'speed and resolution; electron microscopy gives structural detail at much higher resolution on prepared samples; ' +
+    'scanning probe techniques map a surface with a physical tip; spectroscopic imaging reports chemistry rather than ' +
+    'structure. If yours is not listed, add it and choose the closest family.',
   'acquisition.smallestFeatureNm':
     // NOT sourced from advisor.json beyond the first sentence -- see the
     // module comment above.
@@ -56,10 +51,7 @@ const FIELD_CHOOSER_HELP = {
   'acquisition.instrument':
     // Entirely NOT sourced from advisor.json -- no existing rule keys on
     // acquisition.instrument (verified by grep).
-    "This is the specific microscope model or setup (e.g. \"Leica SP8\", \"Zeiss LSM 900\", \"JEOL SEM\"), not the " +
-    'general modality above. Naming it precisely lets this app (and anyone reading your notes later) look up its ' +
-    "exact objectives, lasers, and detectors instead of guessing. If you don't know the exact model, check the " +
-    "instrument's nameplate or ask your facility manager -- it's fine to leave this blank and fill it in later.",
+    'The specific system you will use. It is recorded in your plan and exports; the app does not look up its components.',
 };
 
 function appendChooserHelp(cell, question) {

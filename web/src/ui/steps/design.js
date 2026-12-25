@@ -184,12 +184,12 @@ export const designStep = {
     organismRow.className = 'field-row';
     const organismLabel = document.createElement('span');
     organismLabel.className = 'field-label';
-    organismLabel.textContent = 'Organism / cell line';
+    organismLabel.textContent = 'Organism / material';
     organismRow.appendChild(organismLabel);
     const organismInput = document.createElement('input');
     organismInput.type = 'text';
     organismInput.className = 'field-input';
-    organismInput.placeholder = 'e.g. Origanum vulgare, RAW 264.7 macrophages';
+    organismInput.placeholder = 'e.g. mouse, HeLa cells, silicon wafer';
     organismInput.title =
       'What organism or cell line this assay uses -- groups it with others on the same model system when you search later.';
     organismInput.addEventListener('input', () => {

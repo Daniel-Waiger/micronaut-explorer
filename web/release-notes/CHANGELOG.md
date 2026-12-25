@@ -9,6 +9,49 @@ that existing history, not a scheme that was tracked from day one.
 
 ## [Unreleased]
 
+### Added
+- The modality list is grouped by family: fluorescence light, label-free
+  light, electron, scanning probe, and spectroscopy / chemical imaging. AFM,
+  STM, brightfield, phase contrast, DIC, cryo-EM, FIB-SEM, FTIR imaging and
+  others are new entries. A modality you type yourself asks for its
+  **Modality family**, and is treated as "Other" until you choose one.
+- Acquisition settings are picked from built-in lists, shown for the family of
+  the chosen modality: objective, light sources, detectors, accelerating
+  voltage, coating, imaging mode, probe, scan size, environment, excitation
+  wavelength. **Add your own…** extends a list. Light sources and detectors
+  are checkbox groups. Added items are saved with the study, appear under
+  "Your items" in every measurement, and are removed under **Settings > Your
+  list items**. Removing one does not change answers that already use it.
+- **Replicates do not apply to this measurement** can be ticked, and is
+  recorded as an answer instead of staying an open decision.
+- Review, the Markdown export, the bench card and the JSON export show each
+  measurement's technique family and acquisition settings.
+- The list contents are drafted and have not been reviewed by a specialist
+  (`kb/optionLists.json`, `reviewStatus: "claude-drafted"`). They are generic,
+  not tied to any instrument.
+
+### Changed
+- Acquisition asks for the modality first.
+- The fluorophore, spectral view and panel assembly sections, the spillover
+  check, and the stain/label control suggestions apply only to fluorescence
+  measurements. Saved channels are kept when the modality changes. A
+  measurement with no modality chosen but with labels or channels keeps these
+  checks, as before.
+- The "Markers" question is now **Labels / contrast**.
+- Filename tokens for labels and magnification are required only where they
+  apply. Label-free light microscopy does not require labels. Electron,
+  scanning probe, spectroscopy, other and not-yet-chosen techniques require
+  neither.
+- Magnification is taken from the chosen objective when the magnification box
+  is blank. Typed values are normalised (63x -> X63, 2.5x -> X2P5, 20,000x ->
+  X20000). The accepted form is now X plus 1-6 digits, with an optional
+  P-decimal.
+- The readout list is generic and can be extended. A readout with no specific
+  control suggestions is shown as typed and is no longer labelled "not
+  recognized".
+- The general checklist on Review, help text and schedule labels no longer
+  assume fluorescence light microscopy.
+
 ## [0.21.0] - 2026-09-12
 
 ### Added

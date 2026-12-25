@@ -276,12 +276,14 @@ export const guideStep = {
           [
             'The open measurement',
             'Whichever measurement you opened, in three sections on one page: Samples & design ' +
-              '(groups or factors, independent and technical replicates, and conditions), Acquisition ' +
-              '(instrument, modality, magnification, markers, spectral-overlap check, and an optional ' +
-              'panel editor), and Data plan (filename template and fields, plus the bench-schedule ' +
-              '.ics export).',
+              '(groups or factors, independent and technical replicates, and conditions; ' +
+              'replicates can be marked as not applicable), Acquisition (asks for the modality first, then offers ' +
+              'the settings lists and checks that fit that technique family; add your own list items ' +
+              'with “Add your own…” and manage them under Settings; the fluorophore panel, spillover ' +
+              'check and stain-control suggestions appear only for fluorescence techniques), and Data ' +
+              'plan (filename template and fields, plus the bench-schedule .ics export).',
           ],
-          ['Review', 'Whole-study summary: study map, conformance check, controls, and planned files.'],
+          ['Review', 'Whole-study summary: study map, conformance check, controls, planned files, and “Before the full study: a general checklist”.'],
         ]);
       })
     );
@@ -302,7 +304,7 @@ export const guideStep = {
         defList(c, [
           [
             'Measurement',
-            'One observation or analysis used to answer the study question — its own readout, panel, specimen, and modality. In some fields, a measurement is called an assay.',
+            'One observation or analysis used to answer the study question — its own readout, specimen, modality, and settings. In some fields, a measurement is called an assay.',
           ],
           [
             'Groups',
@@ -310,14 +312,16 @@ export const guideStep = {
           ],
           [
             'Readout',
-            'What you are measuring. Choosing a recognized readout unlocks readout-specific ' +
-              'control recommendations; an unrecognized answer is respected, not overridden.',
+            'What you are measuring. Pick the closest general kind of readout or add your own ' +
+              'wording. A few readouts have specific control suggestions; for the others, list the ' +
+              'controls your protocol needs.',
           ],
           [
             'Controls',
-            'The app proposes panel-derived and readout-specific controls with a reason for ' +
-              'each — rules propose, you dispose. An empty controls list is never shown as ' +
-              'silence, so “no controls needed” is never assumed for you.',
+            'The app proposes readout-specific controls, plus stain and label controls for ' +
+              'fluorescence measurements, with a reason for each — rules propose, you dispose. ' +
+              'An empty controls list is never shown as silence, so “no controls needed” is never ' +
+              'assumed for you.',
           ],
           [
             'Provenance',
@@ -343,7 +347,8 @@ export const guideStep = {
           'A file manifest (CSV) — one row per planned filename with its group, factors, and ' +
             'replicates — and a full raw-data dump (JSON) of the study document, both on Review.',
           'A bench card per measurement (Review) — a compact, print-oriented single-measurement summary: ' +
-            'channels, controls with their reasons, and two worked filename examples.',
+            'acquisition settings, channels (for fluorescence), controls with their reasons, and two ' +
+            'worked filename examples.',
           'A bench schedule (.ics, Data plan) built from your own timing answers — imports into ' +
             'Google Calendar, Outlook, or Apple Calendar with no login.',
           'A copy-paste prompt for your own LLM (Review) — the study as JSON, ground rules that keep ' +

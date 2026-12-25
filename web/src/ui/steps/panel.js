@@ -1090,7 +1090,7 @@ export function createPanelStep(kb) {
         assemblyExplainer.className = 'panel-empty';
         assemblyExplainer.textContent =
           'Optional: name each channel’s target or feature and how its fluorophore is attached. More precise than the ' +
-          'markers field above -- in particular, it is what tells the Review step’s controls whether an antibody is ' +
+          'labels field above -- in particular, it is what tells the Review step’s controls whether an antibody is ' +
           'actually involved, so it can recommend an isotype control only when one is warranted. Enter a detection ' +
           'filter as center/bandwidth nm to overlay it above. Drag channel handles or use the arrow buttons to reorder; ' +
           'ordering changes the saved channel list, never a fluorophore’s physical wavelength.';

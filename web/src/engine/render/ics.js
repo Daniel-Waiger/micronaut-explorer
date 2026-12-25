@@ -121,8 +121,8 @@ export function buildIcsSchedule({
     {
       key: 'fixation',
       minutes: typeof t.etaFixationMinutes === 'number' ? t.etaFixationMinutes : null,
-      summary: `${label}: Fixation & staining`,
-      description: 'Bench prep -- fixation and staining, before mounting.',
+      summary: `${label}: Sample preparation`,
+      description: 'Bench prep -- sample preparation, before mounting.',
     },
     {
       key: 'mounting',
@@ -133,14 +133,14 @@ export function buildIcsSchedule({
     {
       key: 'acquisition',
       minutes: scaledMinutes(t.etaAcquisitionMinutes, runCount),
-      summary: `${label}: Microscope acquisition (${runCount} run${runCount === 1 ? '' : 's'})`,
+      summary: `${label}: Acquisition (${runCount} run${runCount === 1 ? '' : 's'})`,
       description: `Acquisition, ${t.etaAcquisitionMinutes} min/run × ${runCount} run(s).`,
     },
     {
       key: 'analysis',
       minutes: typeof t.etaAnalysisMinutes === 'number' ? t.etaAnalysisMinutes : null,
-      summary: `${label}: Image analysis`,
-      description: 'Image analysis / processing.',
+      summary: `${label}: Analysis`,
+      description: 'Analysis / processing.',
     },
   ];
 

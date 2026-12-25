@@ -1,6 +1,6 @@
 # Open tasks — Micronaut Planner
 
-Last updated: 2026-09-12
+Last updated: 2026-12-25
 
 > Near-term worklist. `ROADMAP.md` holds the long-range "why"; authoritative
 > scope for any listed item lives in its plan doc under `docs/plans/`.
@@ -126,3 +126,32 @@ Review. Still deferred (see the review doc's Appendix B): ECFP/EGFP/mRuby2
 spectra records (R3-03 data), per-rule sourcing of advisor/controls numbers
 (R3-13), a Study-map step-count mismatch reachable only in one profile
 (R4-17), advisor coverage for two-photon and TIRF (V3-N2, partial), and R1-15.
+
+## Technique-neutral lists (2026-12-25) — unreleased
+
+Plan: [docs/plans/technique-neutral-lists.md](docs/plans/technique-neutral-lists.md).
+Changelog entries are under `[Unreleased]`; no version was cut.
+
+Shipped:
+
+- Technique families and one rule for when fluorescence logic applies
+  (`web/src/core/technique.js`).
+- Modality first on Acquisition, then per-family setting lists with
+  "Add your own…". Added items are saved with the study and managed under
+  Settings.
+- Fluorophore sections, spillover gate and stain/label controls apply to
+  fluorescence only.
+- Label and magnification filename parts follow the technique; magnification
+  is normalised and taken from the objective.
+- "Replicates do not apply" is a recorded answer.
+- Generic, extendable readout list.
+- Review and exports show the family and settings.
+- Technique-neutral checklist, help text and schedule labels.
+
+Follow-ups:
+
+- the sample-ID format rule (three letters + two digits) still blocks export
+- the spillover rule is still peak-distance only and ignores entered filters
+- list contents and technique families need a specialist's review
+- settings are generic, not tied to an instrument
+- web/manual pages still describe the old Acquisition page and the old checklist stage names

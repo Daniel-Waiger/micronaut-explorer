@@ -297,9 +297,9 @@ function renderReviewDecisionGroups(parent, triage, navigateDecision) {
 
 const FIELD_LABELS = {
   date: 'Acquisition date',
-  modality: 'Imaging modality',
+  modality: 'Modality',
   exptype: 'Experiment type',
-  markers: 'Markers',
+  markers: 'Labels / contrast',
   magnification: 'Magnification',
   sample: 'Sample ID',
   group: 'Experimental group',

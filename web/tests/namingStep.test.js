@@ -146,9 +146,9 @@ test('the .ics schedule scales mounting by physical samples and acquisition by p
     // Acquisition re-measures the same mounted sample per technical
     // replicate: scaled by the planned FILE count (6), not the physical
     // sample count (2).
-    assert.match(icsText, /SUMMARY:Bench assay: Microscope acquisition \(6 runs\)/);
+    assert.match(icsText, /SUMMARY:Bench assay: Acquisition \(6 runs\)/);
     assert.match(icsText, /DESCRIPTION:Acquisition\\, 8 min\/run × 6 run\(s\)\./);
-    assert.doesNotMatch(icsText, /Microscope acquisition \(2 run/);
+    assert.doesNotMatch(icsText, /Acquisition \(2 run/);
   } finally {
     dom.restore();
   }

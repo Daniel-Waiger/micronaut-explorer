@@ -41,13 +41,13 @@ const FIELD_DEFS = [
     key: 'date',
     label: 'Date',
     type: 'date',
-    hint: 'The date you acquired these images. Keeps your files sorted in the order you took them.',
+    hint: 'The date you acquire this data. Keeps your files sorted in the order you took them.',
   },
   {
     key: 'modality',
     label: 'Modality',
     placeholder: 'e.g. CONFOCAL',
-    hint: 'The type of microscope or imaging method you used -- for example confocal, widefield, or STED.',
+    hint: 'The technique used for this measurement, for example confocal, SEM or AFM.',
   },
   {
     key: 'exptype',
@@ -57,21 +57,21 @@ const FIELD_DEFS = [
   },
   {
     key: 'markers',
-    label: 'Markers',
-    placeholder: 'e.g. GFP-DAPI',
-    hint: 'The stains, dyes, or fluorescent proteins you imaged, like DAPI or GFP. For SEM/TEM with no fluorescence, use this for your contrast agent instead (like uranyl acetate).',
+    label: 'Labels / contrast',
+    placeholder: 'e.g. GFP-DAPI or NONE',
+    hint: 'Dyes, fluorescent proteins, stains, coatings or contrast agents. Leave blank, or type NONE, for label-free work.',
   },
   {
     key: 'magnification',
     label: 'Magnification',
     placeholder: 'e.g. X63',
-    hint: 'The zoom level or objective you used, like 40x or 100x.',
+    hint: 'The magnification, written as X and the number, like X40 or X20000. Filled in from the objective when one is chosen.',
   },
   {
     key: 'sample',
     label: 'Sample',
     placeholder: 'e.g. ABC01',
-    hint: 'A unique ID for this specimen or animal, so two files from the same experiment never get mixed up.',
+    hint: 'A unique ID for this specimen, animal or sample, so two files from the same experiment never get mixed up.',
   },
   {
     key: 'biorep',
@@ -295,7 +295,7 @@ export function createNamingStep(kb) {
 
     // --- Schedule (zen-planner Phase 1's timing interview + .ics export) --
     // A short interview (phase 'timing') asking the user's own ETA per
-    // bench/microscope task, then a one-click .ics download built from
+    // bench/instrument task, then a one-click .ics download built from
     // those answers -- the file:// / offline path; a future Google
     // Calendar sync (deferred) would build from the identical
     // buildIcsSchedule() events. Lives here (Naming/Outputs), not on
@@ -309,7 +309,7 @@ export function createNamingStep(kb) {
     const scheduleHint = document.createElement('p');
     scheduleHint.className = 'proposals-empty supporting-description';
     scheduleHint.textContent =
-      'Roughly how long each bench/microscope task takes for you -- used to build a downloadable schedule, scaled to the planned sample count above. Enter hours and minutes; leave blank to skip.';
+      'Roughly how long each bench/instrument task takes for you -- used to build a downloadable schedule, scaled to the planned sample count above. Enter hours and minutes; leave blank to skip.';
     main.appendChild(scheduleHint);
 
     // Same name-builder field grid as the Microscopy step (ui/fieldInterview.js):

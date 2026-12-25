@@ -118,8 +118,8 @@
       "surfaces": ["naming"],
       "kind": "tip",
       "concept": "contrast agents",
-      "title": "For SEM/TEM, MARKERS means contrast agents, not fluorophores",
-      "body": "There is no fluorescence channel to name in electron microscopy. The MARKERS field is the right place for the contrast or staining agent instead -- uranyl acetate, osmium tetroxide, or immunogold, for example.",
+      "title": "For SEM/TEM, the labels field holds contrast agents",
+      "body": "There is no fluorescence channel to name in electron microscopy. The Labels / contrast field is the right place for the contrast or staining agent instead -- uranyl acetate, osmium tetroxide, or immunogold, for example.",
       "when": { "in": ["acquisition.modality", ["SEM", "TEM"]] },
       "priority": 10
     },
