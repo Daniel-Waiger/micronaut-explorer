@@ -294,6 +294,7 @@ function init() {
       showToast,
       advisor: kb.advisor,
       optionLists: kb.optionLists,
+      readouts: kb.readouts,
       router,
       // Steps that need shared orientation/progress context consume the same
       // fresh projection as the shell. Passing it here keeps them from

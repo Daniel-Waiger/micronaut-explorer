@@ -19,7 +19,8 @@ function currentValues(questions, experiment) {
   return values;
 }
 
-function writeReadoutCanonicalIfNeeded(store, question, value, tag, assayId, kb) {
+// Shared with ui/studyMap.js, which edits the same readout text.
+export function writeReadoutCanonicalIfNeeded(store, question, value, tag, assayId, kb) {
   if (question.id !== 'readout') return true;
   const canonical = resolveReadoutCanonical(value, kb.readouts) || '';
   const { path, slotKey } = scopeWrite(store.get(), 'readout', assayId);
