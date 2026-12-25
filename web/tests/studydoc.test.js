@@ -14,6 +14,7 @@ import { renderBenchCard } from '../src/engine/render/benchcard.js';
 import { buildDiagramLayout } from '../src/engine/render/svgDiagram.js';
 import { emptyExperiment } from '../src/core/schema.js';
 import { createDefaultStudy } from '../src/core/defaultStudy.js';
+import { loadQuestions } from '../src/engine/interview.js';
 import { NAMING_CONFIG, BASE_TEMPLATE, readKbJson, realKb } from './fixtures.js';
 
 // --- Determinism ---------------------------------------------------------
@@ -544,4 +545,34 @@ test('exports for a non-fluorescence measurement show the message, not stain con
   const values = JSON.stringify(buildDiagramLayout(doc));
   assert.doesNotMatch(values, /0 control\(s\)/);
   assert.match(values, /see plan/);
+});
+
+// --- Readout: a generic extendable list, shown plainly -----------------------
+
+const NO_READOUT_SUGGESTIONS =
+  'No readout-specific control suggestions for this readout. List the controls it needs from your own protocol.';
+
+test('the readout question offers the generic readout list, not the example study\'s four readouts', () => {
+  const { questions, issues } = loadQuestions(realKb().questions);
+  assert.deepEqual(issues, []);
+  const readout = questions.find((q) => q.id === 'readout');
+  assert.equal(readout.optionList, 'readout');
+  assert.equal(readout.options, undefined);
+  assert.equal(readout.allowOther, true);
+});
+
+test('a readout without specific suggestions is printed as typed, with the remark confined to Controls', () => {
+  const study = emptyExperiment();
+  study.assays[0].readoutText = 'Surface topography / roughness';
+  const doc = buildStudyDocument(study, realKb(), NAMING_CONFIG, BASE_TEMPLATE);
+  const assay = doc.assays[0];
+  assert.equal(assay.readout.state, 'unrecognized');
+  assert.equal(assay.controls.readoutMessage, NO_READOUT_SUGGESTIONS);
+  const markdown = renderMarkdown(doc);
+  const mermaid = renderMermaid(doc);
+  const svg = JSON.stringify(buildDiagramLayout(doc).nodes.map((n) => [n.caption, n.value, n.label, n.text, n.title]));
+  for (const output of [markdown, mermaid, svg]) assert.doesNotMatch(output, /recogni[sz]/i);
+  assert.match(markdown, /\*\*Readout:\*\* Surface topography \/ roughness/);
+  assert.match(mermaid, /Readout: Surface topography/);
+  assert.match(svg, /Surface topography/);
 });

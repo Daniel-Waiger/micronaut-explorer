@@ -4,6 +4,7 @@
 // web/kb/readouts.json + web/kb/controls.json live in the second half,
 // mirroring advisor.test.js's structure.
 
+import { createDefaultStudy } from '../src/core/defaultStudy.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -406,13 +407,17 @@ test('every questions.json field used by the readout question resolves on the as
   assert.ok('readoutText' in view, 'assayView does not expose readoutText');
   assert.ok('readout' in view, 'assayView does not expose readout');
 
-  // Every curated option must resolve to a real committed readout, so the
-  // question bank and the vocabulary can never silently diverge.
+  // The offered items are generic now; the readouts that carry specific
+  // suggestions are the example study's own items, and each of those must
+  // still resolve so the two can never silently diverge.
+  assert.equal(readoutQuestion.optionList, 'readout');
   const { readouts } = loadReadouts(readoutsRaw);
-  for (const option of readoutQuestion.options) {
+  const exampleItems = createDefaultStudy().customOptions.readout;
+  assert.equal(exampleItems.length, 4);
+  for (const option of exampleItems) {
     assert.ok(
       resolveReadoutCanonical(option, readouts) !== null,
-      `question option '${option}' does not resolve to any committed readout`
+      `example readout '${option}' does not resolve to any committed readout`
     );
   }
 });

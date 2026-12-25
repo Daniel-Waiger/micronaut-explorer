@@ -430,7 +430,7 @@ test('every committed optionList names a real list, and modality has no inline o
   assert.deepEqual(issues, []);
   const known = new Set(['modality', 'techniqueKind', ...Object.keys(listPack.lists)]);
   const listed = questions.filter((q) => q.optionList);
-  assert.equal(listed.length, 13);
+  assert.equal(listed.length, 14);
   for (const q of listed) assert.ok(known.has(q.optionList), `${q.id}: unknown list '${q.optionList}'`);
   const modality = questions.find((q) => q.id === 'modality');
   assert.equal(modality.optionList, 'modality');

@@ -118,7 +118,7 @@ function buildDiagramSvg(layout) {
 
 function readoutLine(readout) {
   if (readout.state === 'known') return `Readout: ${readout.label}`;
-  if (readout.state === 'unrecognized') return `Readout: "${readout.text}" (not recognized yet)`;
+  if (readout.state === 'unrecognized') return `Readout: ${readout.text}`;
   return 'Readout: not answered yet';
 }
 

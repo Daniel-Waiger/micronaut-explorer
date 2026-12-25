@@ -6,6 +6,8 @@ import { questionOptionGroups, rememberCustomOptions } from '../src/ui/optionLis
 import { buildQuestionControl } from '../src/ui/questionControl.js';
 import { renderFieldInterview } from '../src/ui/fieldInterview.js';
 import { createPanelStep } from '../src/ui/steps/panel.js';
+import { createDescribeStep } from '../src/ui/steps/describe.js';
+import { emptyAssay } from '../src/core/assay.js';
 import { createStore } from '../src/core/store.js';
 import { emptyExperiment } from '../src/core/schema.js';
 import { techniqueKinds } from '../src/core/technique.js';
@@ -210,4 +212,48 @@ test('a sibling refresh shows a stored custom value as Add your own, not a blank
   const objective = cell(labelOf(kb, 'objective'));
   assert.equal(objective.querySelectorAll('select')[0].value, '__other__');
   assert.equal(objective.querySelectorAll('input')[0].value, 'house lens');
+}));
+
+function mountDescribe(experiment = emptyExperiment()) {
+  const kb = realKb();
+  const store = createStore(experiment);
+  const main = document.createElement('div');
+  createDescribeStep(kb).render(main, store, {});
+  const cell = () => main.querySelectorAll('.field-row').find((c) => c.querySelectorAll('.field-label')[0].textContent === 'Readout');
+  const select = () => cell().querySelectorAll('select')[0];
+  const confirm = () => cell().querySelectorAll('.field-commit')[0].click();
+  return { store, cell, select, confirm };
+}
+
+test('Research brief offers the generic readouts, remembers an added one for every measurement, and clears it', () => withStub(() => {
+  const experiment = emptyExperiment();
+  experiment.assays.push({ ...emptyAssay('second-measurement') });
+  const { store, cell, select, confirm } = mountDescribe(experiment);
+  const offered = select().querySelectorAll('option').map((o) => o.value);
+  assert.ok(offered.includes('Surface topography / roughness'));
+  assert.ok(!offered.includes('Bacterial viability'));
+
+  select().value = '__other__';
+  select().dispatch('change');
+  cell().querySelectorAll('input')[0].value = 'Fibre diameter';
+  confirm();
+  assert.equal(store.get().assays[0].readoutText, 'Fibre diameter');
+  assert.deepEqual(store.get().customOptions.readout, ['Fibre diameter']);
+
+  store.setPath('activeAssayId', 'second-measurement', 'user');
+  const second = mountDescribe(store.get());
+  const yours = second.select().querySelectorAll('optgroup').find((g) => g.label === 'Your items');
+  assert.deepEqual(yours.querySelectorAll('option').map((o) => o.value), ['Fibre diameter']);
+}));
+
+test("Research brief writes a cleared readout through the store, canonical id included", () => withStub(() => {
+  const experiment = emptyExperiment();
+  experiment.assays[0].readoutText = 'Bacterial viability';
+  experiment.assays[0].readout = 'bacterial-viability';
+  const { store, select, confirm } = mountDescribe(experiment);
+  select().value = '';
+  select().dispatch('change');
+  confirm();
+  assert.equal(store.get().assays[0].readoutText, '');
+  assert.equal(store.get().assays[0].readout, '');
 }));

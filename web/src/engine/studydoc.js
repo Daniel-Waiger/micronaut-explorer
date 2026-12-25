@@ -102,16 +102,16 @@ function buildPanelRows(channels, markersText, markerIndex, markersKb, spectra) 
  * Three real states plus the "known but nothing fired" case Decision 5
  * (docs/plans/planner-web-assay-tier.md) requires never render as silence:
  *   unanswered   -> prompt to answer the question
- *   unrecognized -> the readout doesn't match the vocabulary
+ *   unrecognized -> the readout has no readout-specific rules of its own
  *   known, 0 rules -> genuinely no authored guidance for this readout yet
  *   known, >0 rules -> null; the caller renders the list itself
  */
-function readoutMessageFor(state, readoutText, readoutLabel, readoutRuleCount) {
+function readoutMessageFor(state, readoutLabel, readoutRuleCount) {
   if (state === 'unanswered') {
     return 'Readout not answered yet -- answer it on the Describe step to see readout-specific control guidance.';
   }
   if (state === 'unrecognized') {
-    return `"${readoutText}" is not a readout this app recognizes -- controls here are yours to specify.`;
+    return 'No readout-specific control suggestions for this readout. List the controls it needs from your own protocol.';
   }
   // state === 'known'
   return readoutRuleCount > 0 ? null : `No control guidance for ${readoutLabel} yet.`;
@@ -227,7 +227,7 @@ export function buildStudyDocument(experiment, kb, config, baseTemplate) {
       panel: firedControls.filter((r) => r.kind === 'panel').map((r) => ({ id: r.id, title: r.title, why: r.why })),
       panelMessage: panelMessageFor(view),
       readout: readoutControls,
-      readoutMessage: readoutMessageFor(rState, view.readoutText || '', readoutLabel, readoutControls.length),
+      readoutMessage: readoutMessageFor(rState, readoutLabel, readoutControls.length),
     };
 
     // Per-assay STUDY-SPECIFIC NOTES only -- the fixed 5-stage backbone

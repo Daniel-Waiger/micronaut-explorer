@@ -198,3 +198,16 @@ test('the LLM-prompt copy fallback reveals the prompt text itself when clipboard
     dom.restore();
   }
 });
+
+test('Review prints a readout without specific suggestions exactly as typed', () => {
+  const experiment = emptyExperiment();
+  experiment.assays[0].readoutText = 'Fibre diameter';
+  const { dom, main } = mount(experiment);
+  try {
+    const lines = [...main.querySelectorAll('.overview-node')].map((n) => n.textContent);
+    assert.ok(lines.includes('Readout: Fibre diameter'), lines.join(' | '));
+    assert.doesNotMatch(main.textContent, /recogni[sz]/i);
+  } finally {
+    dom.restore();
+  }
+});

@@ -65,7 +65,7 @@ export function renderMermaid(doc) {
       assay.readout.state === 'known'
         ? `Readout: ${assay.readout.label}`
         : assay.readout.state === 'unrecognized'
-          ? `Readout: ${assay.readout.text} (unrecognized)`
+          ? `Readout: ${assay.readout.text}`
           : 'Readout: not answered yet';
     lines.push(`  ${aId} --> ${readoutId}(${mermaidLabel(readoutText)})`);
 

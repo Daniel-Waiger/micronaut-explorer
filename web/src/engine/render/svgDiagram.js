@@ -53,7 +53,7 @@ function summarizeDesign(design) {
 function readoutValue(readout) {
   const r = readout || {};
   if (r.state === 'known') return r.label || 'known';
-  if (r.state === 'unrecognized') return `${r.text || '?'} (unrecognized)`;
+  if (r.state === 'unrecognized') return r.text || '?';
   return 'not answered yet';
 }
 

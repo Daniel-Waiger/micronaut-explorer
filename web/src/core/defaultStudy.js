@@ -144,6 +144,8 @@ export function createDefaultStudy() {
     ...study,
     meta: { ...study.meta, origin: 'example' },
     researchQuestion: RESEARCH_QUESTION,
+    // The example's own readouts, offered under 'Your items' in its lists.
+    customOptions: { readout: ASSAY_SEEDS.map((seed) => seed.fields.readoutText) },
     studyContext: { ...STUDY_CONTEXT },
     assays,
     activeAssayId: assays[0].id,

@@ -23,9 +23,7 @@ function bulletList(items) {
 
 function readoutSection(readout) {
   if (readout.state === 'known') return `**Readout:** ${readout.label}`;
-  if (readout.state === 'unrecognized') {
-    return `**Readout:** "${readout.text}" -- not a readout this app recognizes yet; controls for it are yours to specify.`;
-  }
+  if (readout.state === 'unrecognized') return `**Readout:** ${readout.text}`;
   return '**Readout:** not answered yet.';
 }
 

@@ -422,15 +422,10 @@
     "id": "readout",
     "prompt": "What is this assay's readout?",
     "label": "Readout",
-    "why": "What you are actually measuring -- a viability assay, a ROS assay, and a migration assay each need a different reference control, and the app can only suggest the right ones once it knows which you're running.",
+    "why": "What you will measure or observe. Pick the closest general kind, or add your own wording.",
     "field": "readoutText",
     "type": "choice",
-    "options": [
-      "Bacterial viability",
-      "Macrophage cytoskeleton",
-      "Intracellular ROS",
-      "Scratch / migration"
-    ],
+    "optionList": "readout",
     "allowOther": true,
     "priority": 15,
     "tag": "user",

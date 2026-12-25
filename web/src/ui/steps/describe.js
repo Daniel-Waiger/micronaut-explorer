@@ -8,6 +8,7 @@ import { buildProjectReview } from '../../engine/projectReview.js';
 import { createAdvicePanel } from '../advice.js';
 import { createProjectReview } from '../projectReview.js';
 import { renderFieldInterview } from '../fieldInterview.js';
+import { questionOptionGroups, rememberCustomOptions } from '../optionListWiring.js';
 import { coerceAnswer } from '../questionControl.js';
 
 const MAX_DISMISSED_CANDIDATES = 50;
@@ -207,9 +208,13 @@ export function createDescribeStep(kb) {
         renderFieldInterview(fieldHost, {
           questions: phaseQuestions(questionBank, assayView(live, assayId), 'project'),
           experience,
+          optionGroupsFor: (question) => questionOptionGroups(question, kb, store.get()),
           onCommit(question, rawValue) {
             const value = coerceAnswer(question, rawValue);
-            if (value === '' || value === null || value === undefined || (typeof value === 'number' && !Number.isFinite(value))) return;
+            // '' from a list-backed question is 'Not set': it clears the answer.
+            if (value === '' && !question.optionList) return;
+            if (value === null || value === undefined || (typeof value === 'number' && !Number.isFinite(value))) return;
+            rememberCustomOptions(store, question, value, kb);
             const experiment = store.get();
             const activeId = experiment.activeAssayId;
             const view = assayView(experiment, activeId);
