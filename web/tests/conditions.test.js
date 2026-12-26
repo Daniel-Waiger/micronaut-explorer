@@ -27,6 +27,7 @@ import {
   conditionIssues,
   expandConditions,
   formatReplicateToken,
+  designReplicateTotals,
   physicalSampleCount,
 } from '../src/engine/conditions.js';
 import { sanitizeToken } from '../src/engine/naming.js';
@@ -640,4 +641,31 @@ test('the study document and design progress show a filename collision', () => {
   assert.match(doc.assays[0].design.issues[0].message, /would both be saved as/);
   const report = conformance.assays[0];
   assert.ok(report.issues.some((i) => i.section === 'design'));
+});
+
+// ------------------------------------------------ replicate totals
+const totalsDesign = (extra) => ({
+  groups: { levels: ['Control', 'Drug'] },
+  factors: [{ name: 'genotype', levels: ['WT', 'KO'] }],
+  biologicalReplicates: 3,
+  technicalReplicates: 5,
+  ...extra,
+});
+
+test('designReplicateTotals counts conditions, units and planned files', () => {
+  assert.deepEqual(designReplicateTotals(totalsDesign()), { conditions: 4, bioReps: 3, units: 12, techReps: 5, files: 60 });
+  assert.deepEqual(designReplicateTotals(totalsDesign({ technicalReplicates: null })), {
+    conditions: 4, bioReps: 3, units: 12, techReps: null, files: 12,
+  });
+  assert.deepEqual(designReplicateTotals(totalsDesign({ biologicalReplicates: null, technicalReplicates: null })), {
+    conditions: 4, bioReps: null, units: 4, techReps: null, files: 4,
+  });
+});
+
+test('designReplicateTotals is null for invalid counts and for a design with no rows', () => {
+  for (const bad of [0, -5, 1.5, 100, '3']) {
+    assert.equal(designReplicateTotals(totalsDesign({ biologicalReplicates: bad })), null, `bio ${bad}`);
+    assert.equal(designReplicateTotals(totalsDesign({ technicalReplicates: bad })), null, `tech ${bad}`);
+  }
+  assert.equal(designReplicateTotals(totalsDesign({ factors: [{ name: 'genotype', levels: [] }] })), null);
 });

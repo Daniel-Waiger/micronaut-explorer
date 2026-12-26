@@ -154,6 +154,29 @@ export function listConditionUnits(design) {
 }
 
 /**
+ * The totals a design implies: {conditions, bioReps, units, techReps, files}.
+ * bioReps/techReps are null when that axis is not set. Counted from the
+ * expanded rows, so they agree with the condition table (a still-unnamed group
+ * is a condition; a level typed twice is one). Returns null when a replicate
+ * count is invalid or the design expands to no rows -- conditionIssues says why.
+ */
+export function designReplicateTotals(design) {
+  const bioReps = design?.biologicalReplicates ?? null;
+  const techReps = design?.technicalReplicates ?? null;
+  if (replicateIssues('biologicalReplicates', bioReps).length > 0) return null;
+  if (replicateIssues('technicalReplicates', techReps).length > 0) return null;
+  const { units } = listConditionUnits(design);
+  if (units.length === 0) return null;
+  return {
+    conditions: new Set(units.map((unit) => unit.conditionLabel)).size,
+    bioReps,
+    units: units.length,
+    techReps,
+    files: units.length * (techReps ?? 1),
+  };
+}
+
+/**
  * Total row count a design would expand to, without building any rows.
  *
  * `{ includeTechnicalReplicates }` (default true) controls whether the

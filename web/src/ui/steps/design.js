@@ -1,4 +1,4 @@
-import { conditionIssues, designReplicatesNotApplicable, formatReplicateToken } from '../../engine/conditions.js';
+import { conditionIssues, designReplicateTotals, designReplicatesNotApplicable, formatReplicateToken } from '../../engine/conditions.js';
 import { finalizeFields, renderName } from '../../engine/naming.js';
 import { validateTargetPath } from '../../engine/validation.js';
 import { effectiveNamingFields, planFilenames } from '../../engine/plan.js';
@@ -6,6 +6,20 @@ import { createAdvicePanel } from '../advice.js';
 import { assayView, scopeWrite } from '../../core/assay.js';
 import { BASE_TEMPLATE, namingConfigForView } from '../../engine/namingConfig.js';
 import { appendStepHeading } from '../stepHeading.js';
+
+// The replicate totals in words; a part whose axis is not set is left out.
+function replicateSummaryText({ conditions, bioReps, units, techReps, files }, unitText) {
+  const eachUnit = unitText ? ` (each unit: ${unitText})` : '';
+  const unitsPart = `${conditions} condition(s) x ${bioReps} independent replicate(s) = ${units} unit(s)${eachUnit}`;
+  if (bioReps !== null && techReps !== null) {
+    return `${unitsPart}; ${techReps} repeat measurement(s) per unit = ${files} planned file(s).`;
+  }
+  if (bioReps !== null) return `${unitsPart}, 1 planned file each.`;
+  if (techReps !== null) {
+    return `${conditions} condition(s); ${techReps} repeat measurement(s) per condition = ${files} planned file(s).`;
+  }
+  return `${conditions} condition(s), 1 planned file each.`;
+}
 
 // Exported so ui/steps/study.js's group-vocabulary input parses its
 // comma-separated levels list with the identical rule this step's own group
@@ -85,9 +99,11 @@ export const designStep = {
     unitRow.appendChild(unitLabel);
     const unitValue = document.createElement('span');
     unitValue.className = 'base-name-value field-readonly-value';
-    const experimentalUnit = store.get().studyContext?.experimentalUnit;
-    unitValue.textContent =
-      typeof experimentalUnit === 'string' && experimentalUnit.trim() ? experimentalUnit.trim() : 'Not decided';
+    function experimentalUnitText() {
+      const text = store.get().studyContext?.experimentalUnit;
+      return typeof text === 'string' ? text.trim() : '';
+    }
+    unitValue.textContent = experimentalUnitText() || 'Not decided';
     unitRow.appendChild(unitValue);
     const editUnitButton = document.createElement('button');
     editUnitButton.type = 'button';
@@ -284,12 +300,38 @@ export const designStep = {
       "How many independently assigned or sampled units you have. Leave blank if this doesn't apply to your experiment.",
       'bioRep'
     );
+    const techRepHintText =
+      'Repeat measurements of the SAME unit, for example fields of view, sections or wells. They improve the estimate for that unit; they do not increase the number of independent replicates.';
     const techRepInput = makeReplicatesRow(
-      'Technical replicates',
+      'Technical replicates (repeat measurements of the same unit)',
       'design.technicalReplicates',
-      "How many technical replicates you have -- repeat measurements of the SAME sample. Leave blank if this doesn't apply.",
+      techRepHintText,
       'techRep'
     );
+    const techRepHint = document.createElement('p');
+    techRepHint.className = 'proposals-empty supporting-description';
+    techRepHint.textContent = techRepHintText;
+    main.appendChild(techRepHint);
+
+    const totalsLine = document.createElement('p');
+    totalsLine.className = 'replicate-totals';
+    totalsLine.setAttribute('aria-live', 'polite');
+    main.appendChild(totalsLine);
+    // Advice only: deliberately not an issue, so it never affects status.
+    const singleRepNote = document.createElement('p');
+    singleRepNote.className = 'proposals-empty supporting-description replicate-note';
+    main.appendChild(singleRepNote);
+
+    function renderTotals() {
+      const totals = designReplicateTotals(currentDesign());
+      totalsLine.textContent = totals ? replicateSummaryText(totals, experimentalUnitText()) : '';
+      totalsLine.hidden = !totals;
+      const singleRep = totals?.bioReps === 1 && store.get().studyContext?.comparisonMode === 'groups';
+      singleRepNote.textContent = singleRep
+        ? 'With one independent replicate per condition, a difference between conditions cannot be told apart from unit-to-unit variation.'
+        : '';
+      singleRepNote.hidden = !singleRep;
+    }
 
     function writeReplicatesNotApplicable(value) {
       const { path, slotKey } = scopeWrite(store.get(), 'design.replicatesNotApplicable', assayId);
@@ -576,6 +618,7 @@ export const designStep = {
       // root. assayView() hoists this assay's slices flat -- advisor rules
       // read acquisition.modality etc. and must never learn assays exist.
       advicePanel.update(assayView(store.get(), assayId));
+      renderTotals();
 
       issuesList.textContent = '';
       for (const issue of issues) {
@@ -740,6 +783,7 @@ export const designStep = {
     function refresh() {
       syncScalarInputs();
       if (emptyGroupsHint) emptyGroupsHint.textContent = emptyGroupsText();
+      unitValue.textContent = experimentalUnitText() || 'Not decided';
       renderConditions();
     }
 

@@ -19,12 +19,14 @@ import assert from 'node:assert/strict';
 
 import { studyStep } from '../src/ui/steps/study.js';
 import { designStep } from '../src/ui/steps/design.js';
+import { createStudyMap } from '../src/ui/studyMap.js';
+import { COMPARISON_MODE_LABELS } from '../src/engine/studydoc.js';
 import { createStore } from '../src/core/store.js';
 import { emptyExperiment, migrate } from '../src/core/schema.js';
 import { shortId } from '../src/core/ids.js';
 import { checkConformance } from '../src/engine/conformance.js';
 import { deriveWorkflowProgress } from '../src/engine/workflowProgress.js';
-import { MEASUREMENT_STATUS_FILTERS, MEASUREMENT_STATUS_SCOPES, measurementStatusLabel } from '../src/engine/measurementStatus.js';
+import { MEASUREMENT_STATUS_FILTERS, MEASUREMENT_STATUS_SCOPES, measurementStatusLabel, measurementStatusScopedLabel } from '../src/engine/measurementStatus.js';
 import { createDomStub } from './domStub.js';
 import { realKb, NAMING_CONFIG, BASE_TEMPLATE } from './fixtures.js';
 
@@ -123,6 +125,9 @@ test('a row badge\'s text and every data attribute derive from the same status r
       assert.equal(badge.dataset.status, status.headline.status);
       assert.equal(badge.dataset.tone, status.tone);
       assert.equal(badge.textContent, measurementStatusLabel(status.headline.scope, status.headline.status));
+      const scopedHeadline = measurementStatusScopedLabel(status.headline.scope, status.headline.status);
+      assert.equal(badge.title, scopedHeadline);
+      assert.equal(badge.getAttribute('aria-label'), scopedHeadline);
 
       const chips = row.querySelectorAll('.measurement-status-chip');
       const otherScopes = MEASUREMENT_STATUS_SCOPES.filter((scope) => scope !== status.headline.scope);
@@ -130,7 +135,8 @@ test('a row badge\'s text and every data attribute derive from the same status r
       for (const chip of chips) {
         assert.ok(otherScopes.includes(chip.dataset.scope));
         assert.equal(chip.dataset.status, status[chip.dataset.scope]);
-        assert.equal(chip.textContent, measurementStatusLabel(chip.dataset.scope, status[chip.dataset.scope]));
+        assert.equal(chip.textContent, measurementStatusScopedLabel(chip.dataset.scope, status[chip.dataset.scope]));
+        assert.ok(chip.title.length > 0);
       }
     }
   } finally {
@@ -595,6 +601,104 @@ test('O3: refresh() repaints the empty-groups hint after the comparison mode cha
     handle.refresh();
     assert.equal(host.querySelectorAll('input.factor-levels')[0], rowInput, 'row DOM not rebuilt');
     assert.deepEqual(emptyGroupsHintTexts(host), []);
+  } finally {
+    stub.restore();
+  }
+});
+
+// ------------------------------------------------ replicate totals on Samples & design
+const SINGLE_REPLICATE_NOTE =
+  'With one independent replicate per condition, a difference between conditions cannot be told apart from unit-to-unit variation.';
+
+function totalsExperiment(mode = 'groups') {
+  const experiment = emptyExperiment();
+  experiment.studyContext.comparisonMode = mode;
+  experiment.studyContext.experimentalUnit = 'one animal';
+  Object.assign(experiment.assays[0].design, {
+    groups: { levels: ['Control', 'Drug'] },
+    factors: [{ name: 'genotype', levels: ['WT', 'KO'] }],
+    biologicalReplicates: 3,
+    technicalReplicates: 5,
+  });
+  return experiment;
+}
+
+const totalsText = (host) => host.querySelector('.replicate-totals').textContent;
+const noteText = (host) => host.querySelector('.replicate-note').textContent;
+// Number inputs in page order: biological, then technical.
+const replicateInput = (host, index) => host.querySelectorAll('input.field-input').filter((i) => i.type === 'number')[index];
+function typeCount(host, index, value) {
+  const input = replicateInput(host, index);
+  input.value = value;
+  input.dispatch('input');
+}
+
+test('the replicate totals line names units and planned files, and follows each count', () => {
+  const { stub, host } = renderDesignFor(totalsExperiment());
+  try {
+    assert.equal(
+      totalsText(host),
+      '4 condition(s) x 3 independent replicate(s) = 12 unit(s) (each unit: one animal); 5 repeat measurement(s) per unit = 60 planned file(s).'
+    );
+    typeCount(host, 0, '2');
+    assert.match(totalsText(host), /x 2 independent replicate\(s\) = 8 unit\(s\).* = 40 planned/);
+    typeCount(host, 1, '');
+    assert.equal(totalsText(host), '4 condition(s) x 2 independent replicate(s) = 8 unit(s) (each unit: one animal), 1 planned file each.');
+    typeCount(host, 1, '3');
+    typeCount(host, 0, '');
+    assert.equal(totalsText(host), '4 condition(s); 3 repeat measurement(s) per condition = 12 planned file(s).');
+    typeCount(host, 1, '');
+    assert.equal(totalsText(host), '4 condition(s), 1 planned file each.');
+    typeCount(host, 0, '-1');
+    assert.equal(totalsText(host), '');
+  } finally {
+    stub.restore();
+  }
+});
+
+test('the one-replicate note shows only in groups mode with exactly 1 independent replicate', () => {
+  for (const mode of ['groups', 'observational', 'not-decided']) {
+    const { stub, host } = renderDesignFor(totalsExperiment(mode));
+    try {
+      assert.equal(noteText(host), '', mode);
+      typeCount(host, 0, '1');
+      assert.equal(noteText(host), mode === 'groups' ? SINGLE_REPLICATE_NOTE : '', mode);
+      typeCount(host, 0, '');
+      assert.equal(noteText(host), '', mode);
+    } finally {
+      stub.restore();
+    }
+  }
+});
+
+test('refresh() re-words the totals and the note after the Study map changes', () => {
+  const experiment = totalsExperiment('observational');
+  experiment.assays[0].design.biologicalReplicates = 1;
+  const { stub, store, host, handle } = renderDesignFor(experiment);
+  try {
+    store.setPath('studyContext.comparisonMode', 'groups', 'user');
+    store.setPath('studyContext.experimentalUnit', 'one dish', 'user');
+    handle.refresh();
+    assert.equal(noteText(host), SINGLE_REPLICATE_NOTE);
+    assert.match(totalsText(host), /\(each unit: one dish\)/);
+    assert.equal(host.querySelector('.field-readonly-value').textContent, 'one dish');
+  } finally {
+    stub.restore();
+  }
+});
+
+test('the Study map comparison radios are labelled from COMPARISON_MODE_LABELS', () => {
+  const stub = createDomStub();
+  stub.install();
+  try {
+    const experiment = totalsExperiment();
+    experiment.researchQuestion = 'q';
+    experiment.studyContext.system = 's';
+    experiment.assays[0].label = 'Viability';
+    experiment.assays[0].readoutText = 'Cell viability';
+    const map = createStudyMap({ store: createStore(experiment), router: { navigate() {} } });
+    const labels = map.element.querySelector('.study-map-comparison').querySelectorAll('label').map((l) => l.textContent.trim());
+    assert.deepEqual(labels, Object.values(COMPARISON_MODE_LABELS));
   } finally {
     stub.restore();
   }
