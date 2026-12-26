@@ -179,7 +179,7 @@ function summaryText(channels) {
   return (
     `${channels.length} channel(s), ${filled} with a fluorophore named -- ` +
     (antibodyCount > 0
-      ? `${antibodyCount} use an antibody (isotype/secondary-antibody controls will be recommended on Review).`
+      ? `${antibodyCount} use an antibody (Review lists the antibody controls that apply).`
       : 'none use an antibody.') +
     ` ${filterCount} detection filter(s) entered.`
   );

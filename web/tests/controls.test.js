@@ -356,7 +356,7 @@ test('three non-antibody fluorophores: FMO joins too -- unstained, single-stain,
 
 test('hasAntibody true: isotype/secondary-only/biological-specificity join, even for a single fluorophore', () => {
   const { rules } = loadControlRules(controlsRaw);
-  const exp = expWithPanelDerived({ fluorophoreCount: 1, hasAntibody: true, hasTag: false, classes: ['target'], hasMarkersDeclared: true });
+  const exp = expWithPanelDerived({ fluorophoreCount: 1, hasAntibody: true, hasIndirectAntibody: true, hasTag: false, classes: ['target'], hasMarkersDeclared: true });
   const fired = selectControls(rules, exp)
     .filter((r) => r.kind === 'panel')
     .map((r) => r.id);
@@ -420,4 +420,20 @@ test('every questions.json field used by the readout question resolves on the as
       `example readout '${option}' does not resolve to any committed readout`
     );
   }
+});
+
+test('antibody use without an indirect antibody: isotype and specificity, no secondary-only control', () => {
+  const { rules } = loadControlRules(controlsRaw);
+  const exp = expWithPanelDerived({ fluorophoreCount: 1, hasAntibody: true, hasIndirectAntibody: false, hasTag: false, classes: [], hasMarkersDeclared: true });
+  const fired = selectControls(rules, exp)
+    .filter((r) => r.kind === 'panel')
+    .map((r) => r.id);
+  assert.deepEqual(fired, ['panel-unstained-control', 'panel-isotype-control', 'panel-antibody-specificity-control']);
+});
+
+test('the leave-one-out rule is not worded as a flow-cytometry gate', () => {
+  const { rules } = loadControlRules(controlsRaw);
+  const rule = rules.find((r) => r.id === 'panel-fmo-control');
+  assert.equal(rule.title, 'Leave-one-out controls (fluorescence minus one)');
+  assert.doesNotMatch(`${rule.title} ${rule.why}`, /\bgat(e|ing)\b/i);
 });

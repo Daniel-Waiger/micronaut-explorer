@@ -171,9 +171,46 @@ function acquisitionSummary(view, questions) {
 
 /** Wording of the two decided comparison structures; 'not-decided' has none. */
 export const COMPARISON_MODE_LABELS = Object.freeze({
-  groups: 'Compares groups or treatments',
-  observational: 'Observational study',
+  groups: 'Compares groups or conditions',
+  observational: 'No comparison (describes one condition)',
 });
+
+// The stored answers to the 'antibodyUse' question (kb/questions.json).
+const ANTIBODY_USE_ANSWERS = new Set([
+  'Directly conjugated antibodies',
+  'Primary + labelled secondary antibodies',
+  'Both direct and indirect',
+]);
+const INDIRECT_ANTIBODY_ANSWERS = new Set(['Primary + labelled secondary antibodies', 'Both direct and indirect']);
+const ANTIBODY_UNSTATED_MESSAGE =
+  'Antibody use is not stated, so antibody controls (secondary-only, isotype, specificity) are not listed. Answer “Antibody labelling” in the Acquisition section to see them.';
+
+/**
+ * The antibody facts the control rules read. A channel set to an antibody
+ * mode counts whatever the answer says; the free-text class rule
+ * (`freeTextAntibody`) counts only while the question is unanswered, and then
+ * how it was labelled is unknown, so the secondary-only control stays.
+ */
+function antibodyFacts(answer, channels, freeTextAntibody) {
+  const channelAntibody = channels.some((c) => ANTIBODY_CONJUGATION_MODES.has(c.conjugation));
+  const fromFreeTextOnly = answer === '' && !channelAntibody && freeTextAntibody;
+  return {
+    hasAntibody: ANTIBODY_USE_ANSWERS.has(answer) || channelAntibody || fromFreeTextOnly,
+    hasIndirectAntibody:
+      INDIRECT_ANTIBODY_ANSWERS.has(answer) || channels.some((c) => c.conjugation === 'antibody-indirect') || fromFreeTextOnly,
+    antibodyUseStated: answer !== '' || channelAntibody,
+  };
+}
+
+/** The user's own controls: trimmed one-line strings, at most 30 of 120 characters. */
+function normalizeOwnControls(raw) {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((entry) => typeof entry === 'string')
+    .map((entry) => entry.replace(/\s*[\r\n]+\s*/g, ' ').trim().slice(0, 120).trim())
+    .filter(Boolean)
+    .slice(0, 30);
+}
 
 function studyContextText(value) {
   return typeof value === 'string' ? value.trim() : '';
@@ -273,6 +310,14 @@ export function buildStudyDocument(experiment, kb, config, baseTemplate) {
     } else {
       panelDerived = derivePanelFacts(markersText, markerIndex, markersKb, spectra);
     }
+    if (usesFluorescence) {
+      // With channels, the free-text labels are not consulted at all.
+      const freeTextAntibody = channels.length === 0 && panelDerived.hasAntibody;
+      panelDerived = {
+        ...panelDerived,
+        ...antibodyFacts(studyContextText(view.panel && view.panel.antibodyUse), channels, freeTextAntibody),
+      };
+    }
     const viewWithDerivedPanel = { ...view, panel: { ...view.panel, derived: panelDerived } };
     const panelRows = usesFluorescence
       ? buildPanelRows(channels, markersText, markerIndex, markersKb, spectra)
@@ -287,6 +332,11 @@ export function buildStudyDocument(experiment, kb, config, baseTemplate) {
       readoutText: view.readoutText || '',
       panel: firedControls.filter((r) => r.kind === 'panel').map((r) => ({ id: r.id, title: r.title, why: r.why })),
       panelMessage: panelMessageFor(view),
+      antibodyMessage:
+        usesFluorescence && panelDerived.hasMarkersDeclared && !panelDerived.antibodyUseStated
+          ? ANTIBODY_UNSTATED_MESSAGE
+          : null,
+      own: normalizeOwnControls(view.controls && view.controls.own),
       readout: readoutControls,
       readoutMessage: readoutMessageFor(rState, readoutLabel, readoutControls.length),
     };

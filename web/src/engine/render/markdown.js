@@ -18,7 +18,8 @@ function heading(level, text) {
 }
 
 /**
- * Free text for the study-context lines and the Research brief: reads as
+ * Free text the user typed (title, research question, study context, own
+ * controls): reads as
  * typed, but cannot open a heading, table, code fence or HTML block.
  * Leading indentation is dropped (four spaces would start a code block).
  */
@@ -110,11 +111,16 @@ function controlsSection(controls) {
   } else if (controls.panelMessage) {
     lines.push(`- Panel-derived: ${controls.panelMessage}`);
   }
+  if (controls.antibodyMessage) lines.push(`- ${controls.antibodyMessage}`);
   lines.push('- Readout-specific:');
   if (controls.readout.length > 0) {
     for (const c of controls.readout) lines.push(`  - **${c.title}** -- ${c.why}`);
   } else {
     lines.push(`  - ${controls.readoutMessage}`);
+  }
+  if (controls.own && controls.own.length > 0) {
+    lines.push('- Planned by you:');
+    for (const text of controls.own) lines.push(`  - ${markdownPlainText(text)}`);
   }
   return lines.join('\n');
 }
@@ -157,11 +163,11 @@ function filenamesSection(filenames) {
 export function renderMarkdown(doc) {
   const sections = [];
 
-  sections.push(heading(1, doc.study.title || 'Study overview'));
+  sections.push(heading(1, markdownPlainText(doc.study.title || 'Study overview').replace(/\n+/g, ' ')));
   sections.push(`_${doc.generatedFrom}_`);
   if (doc.study.researchQuestion) {
     sections.push(heading(2, 'Research question'));
-    sections.push(doc.study.researchQuestion);
+    sections.push(markdownPlainText(doc.study.researchQuestion));
   }
   sections.push(...studyContextSections(doc.study));
   sections.push(heading(2, 'Study diagram'));

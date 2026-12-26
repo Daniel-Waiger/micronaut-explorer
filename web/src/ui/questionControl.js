@@ -444,11 +444,11 @@ export function buildQuestionControl(question, initialValue, options = {}) {
     // yet, so an untouched field reads as "nothing chosen", not as any
     // particular answer.
     // A list-backed question can be un-answered again: there the blank is a
-    // real, selectable 'Not set'.
-    const clearable = Boolean(question.optionList);
+    // real, selectable 'Not set'. A question with `blankLabel` is the same.
+    const clearable = Boolean(question.optionList || question.blankLabel);
     const blank = document.createElement('option');
     blank.value = '';
-    blank.textContent = clearable ? 'Not set' : 'Choose…';
+    blank.textContent = clearable ? question.blankLabel || 'Not set' : 'Choose…';
     blank.disabled = !clearable;
     select.appendChild(blank);
     for (const group of groups) {

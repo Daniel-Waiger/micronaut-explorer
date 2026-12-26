@@ -7,7 +7,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildStudyDocument } from '../src/engine/studydoc.js';
+import { buildStudyDocument, COMPARISON_MODE_LABELS } from '../src/engine/studydoc.js';
 import { renderMarkdown } from '../src/engine/render/markdown.js';
 import { renderMermaid } from '../src/engine/render/mermaid.js';
 import { renderJson } from '../src/engine/render/json.js';
@@ -15,7 +15,8 @@ import { renderBenchCard } from '../src/engine/render/benchcard.js';
 import { buildDiagramLayout } from '../src/engine/render/svgDiagram.js';
 import { emptyExperiment } from '../src/core/schema.js';
 import { createDefaultStudy } from '../src/core/defaultStudy.js';
-import { loadQuestions } from '../src/engine/interview.js';
+import { loadQuestions, phaseQuestions } from '../src/engine/interview.js';
+import { assayView } from '../src/core/assay.js';
 import { NAMING_CONFIG, BASE_TEMPLATE, readKbJson, realKb } from './fixtures.js';
 
 // --- Determinism ---------------------------------------------------------
@@ -705,7 +706,7 @@ test('study carries system, experimental unit, comparison and narrative', () => 
   assert.equal(study.system, 'HeLa cells');
   assert.equal(study.experimentalUnit, 'one culture dish');
   assert.equal(study.comparisonMode, 'groups');
-  assert.equal(study.comparisonLabel, 'Compares groups or treatments');
+  assert.equal(study.comparisonLabel, 'Compares groups or conditions');
   assert.equal(study.narrative, 'We compare drought and irrigated plants.');
 });
 
@@ -725,7 +726,7 @@ test('renderMarkdown prints the study context only when it is filled in', () => 
   const markdown = renderMarkdown(buildDoc(studyWithContext()));
   assert.match(markdown, /^\*\*System or material:\*\* HeLa cells$/m);
   assert.match(markdown, /^\*\*Experimental unit:\*\* one culture dish$/m);
-  assert.match(markdown, /^\*\*Comparison:\*\* Compares groups or treatments$/m);
+  assert.match(markdown, /^\*\*Comparison:\*\* Compares groups or conditions$/m);
   assert.match(markdown, /^## Research brief\n\nWe compare drought and irrigated plants\.$/m);
   const blank = renderMarkdown(buildDoc(emptyExperiment()));
   assert.doesNotMatch(blank, /System or material|Experimental unit:|Comparison:|Research brief\n/);
@@ -762,6 +763,113 @@ test('renderJson includes the study context fields', () => {
   const json = JSON.parse(renderJson(buildDoc(studyWithContext())));
   assert.equal(json.study.experimentalUnit, 'one culture dish');
   assert.equal(json.study.system, 'HeLa cells');
-  assert.equal(json.study.comparisonLabel, 'Compares groups or treatments');
+  assert.equal(json.study.comparisonLabel, 'Compares groups or conditions');
   assert.equal(json.study.narrative, 'We compare drought and irrigated plants.');
+});
+
+// --- antibody labelling and the user's own controls --------------------------
+
+const ANTIBODY_IDS = ['panel-secondary-only-control', 'panel-isotype-control', 'panel-antibody-specificity-control'];
+
+function antibodyDoc({ modality = 'confocal', markers = 'DAPI, ALEXA488, ALEXA568, ALEXA647', answer, channels, own, title, question } = {}) {
+  const experiment = emptyExperiment();
+  const assay = experiment.assays[0];
+  assay.acquisition.modality = modality;
+  assay.naming = { fields: { markers } };
+  if (answer !== undefined) assay.panel.antibodyUse = answer;
+  if (channels) assay.panel.channels = channels;
+  if (own) assay.controls.own = own;
+  if (title) experiment.meta.title = title;
+  if (question) experiment.researchQuestion = question;
+  return buildStudyDocument(experiment, realKb(), NAMING_CONFIG, BASE_TEMPLATE);
+}
+
+function antibodyIds(controls) {
+  return controls.panel.map((c) => c.id).filter((id) => ANTIBODY_IDS.includes(id));
+}
+
+test('antibody controls follow the Antibody labelling answer, and silence is explained', () => {
+  const table = [
+    [undefined, [], true],
+    ['Primary + labelled secondary antibodies', ANTIBODY_IDS, false],
+    ['Both direct and indirect', ANTIBODY_IDS, false],
+    ['Directly conjugated antibodies', ANTIBODY_IDS.slice(1), false],
+    ['No antibodies', [], false],
+  ];
+  for (const [answer, ids, hasMessage] of table) {
+    const { controls } = antibodyDoc({ answer }).assays[0];
+    assert.deepEqual(antibodyIds(controls), ids, String(answer));
+    if (hasMessage) assert.match(controls.antibodyMessage, /^Antibody use is not stated/, String(answer));
+    else assert.equal(controls.antibodyMessage, null, String(answer));
+  }
+});
+
+test('a channel set to an antibody mode counts, even against No antibodies', () => {
+  const channels = [{ id: 'c1', target: 'x', fluorophore: 'ALEXA488', conjugation: 'antibody-indirect' }];
+  for (const answer of ['', 'No antibodies']) {
+    const { controls } = antibodyDoc({ answer, channels }).assays[0];
+    assert.deepEqual(antibodyIds(controls), ANTIBODY_IDS, answer);
+    assert.equal(controls.antibodyMessage, null);
+  }
+});
+
+test('No antibodies wins over an antibody target named in the labels', () => {
+  const kb = realKb();
+  const target = Object.entries(kb.markersKb.markers || kb.markersKb).find(([, m]) => m && m.class === 'target');
+  assert.ok(target, 'expected a target-class marker in the knowledge pack');
+  assert.deepEqual(antibodyIds(antibodyDoc({ markers: target[0] }).assays[0].controls), ANTIBODY_IDS);
+  assert.deepEqual(antibodyIds(antibodyDoc({ markers: target[0], answer: 'No antibodies' }).assays[0].controls), []);
+});
+
+test('no antibody note outside fluorescence or without labels, and exports carry it otherwise', () => {
+  assert.equal(antibodyDoc({ modality: 'SEM' }).assays[0].controls.antibodyMessage, null);
+  assert.equal(antibodyDoc({ markers: '' }).assays[0].controls.antibodyMessage, null);
+  const doc = antibodyDoc();
+  const message = doc.assays[0].controls.antibodyMessage;
+  assert.ok(renderMarkdown(doc).includes(message));
+  assert.ok(renderBenchCard(doc.assays[0]).includes(message));
+});
+
+test('the user\'s own controls are normalised, listed and counted apart from suggestions', () => {
+  const doc = antibodyDoc({ own: ['Vehicle only', '  ', 'No-primary'] });
+  const [assay] = doc.assays;
+  assert.deepEqual(assay.controls.own, ['Vehicle only', 'No-primary']);
+  for (const text of [renderMarkdown(doc), renderBenchCard(assay)]) {
+    assert.match(text, /Planned by you[^]*Vehicle only[^]*No-primary/);
+  }
+  const n = assay.controls.panel.length + assay.controls.readout.length;
+  assert.ok(renderMermaid(doc).includes(`"${n} suggested, 2 yours"`));
+  assert.ok(JSON.stringify(buildDiagramLayout(doc)).includes(`"${n} suggested, 2 yours"`));
+  assert.ok(renderMermaid(antibodyDoc()).includes(`"${n} suggested"`));
+  const many = antibodyDoc({ own: [...Array(40).fill('x'.repeat(200)), 5] }).assays[0].controls.own;
+  assert.equal(many.length, 30);
+  assert.equal(many[0].length, 120);
+  const old = emptyExperiment();
+  delete old.assays[0].controls.own;
+  delete old.assays[0].panel.antibodyUse;
+  assert.deepEqual(buildStudyDocument(old, realKb(), NAMING_CONFIG, BASE_TEMPLATE).assays[0].controls.own, []);
+});
+
+test('a title or research question cannot open a Markdown heading', () => {
+  const markdown = renderMarkdown(antibodyDoc({ title: '# Big', question: '# Bigger' }));
+  assert.match(markdown, /^# \\# Big$/m);
+  assert.match(markdown, /^\\# Bigger$/m);
+  assert.doesNotMatch(markdown, /^# Bigg?/m);
+});
+
+test('the comparison labels and the Antibody labelling question', () => {
+  assert.deepEqual({ ...COMPARISON_MODE_LABELS }, {
+    groups: 'Compares groups or conditions',
+    observational: 'No comparison (describes one condition)',
+  });
+  const { questions, issues } = loadQuestions(realKb().questions);
+  assert.deepEqual(issues, []);
+  const ids = (modality) => {
+    const experiment = emptyExperiment();
+    experiment.assays[0].acquisition.modality = modality;
+    return phaseQuestions(questions, assayView(experiment, experiment.activeAssayId), 'microscopy').map((q) => q.id);
+  };
+  assert.ok(ids('confocal').includes('antibodyUse'));
+  assert.ok(!ids('AFM').includes('antibodyUse'));
+  assert.equal(questions.find((q) => q.id === 'antibodyUse').blankLabel, 'Not stated');
 });

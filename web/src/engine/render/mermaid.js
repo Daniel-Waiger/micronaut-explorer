@@ -77,7 +77,9 @@ export function renderMermaid(doc) {
 
     const controlsId = nodeId(aId, 'controls');
     const controlCount = assay.controls.panel.length + assay.controls.readout.length;
-    const controlText = controlCount === 0 && assay.controls.panelMessage ? 'see plan' : `${controlCount} control(s)`;
+    const ownCount = (assay.controls.own || []).length;
+    const countText = ownCount > 0 ? `${controlCount} suggested, ${ownCount} yours` : `${controlCount} suggested`;
+    const controlText = controlCount === 0 && ownCount === 0 && assay.controls.panelMessage ? 'see plan' : countText;
     lines.push(`  ${designId} --> ${controlsId}{${mermaidLabel(controlText)}}`);
 
     const filesId = nodeId(aId, 'files');

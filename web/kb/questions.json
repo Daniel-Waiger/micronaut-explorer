@@ -91,6 +91,31 @@
     "phase": "microscopy"
   },
   {
+    "id": "antibodyUse",
+    "label": "Antibody labelling",
+    "prompt": "Are antibodies used to label this measurement?",
+    "type": "choice",
+    "options": [
+      "No antibodies",
+      "Directly conjugated antibodies",
+      "Primary + labelled secondary antibodies",
+      "Both direct and indirect"
+    ],
+    "blankLabel": "Not stated",
+    "field": "panel.antibodyUse",
+    "why": "Decides which antibody controls are suggested. Dyes, stains and fluorescent proteins need none.",
+    "askWhen": {
+      "eq": [
+        "technique.kind",
+        "fluorescence"
+      ]
+    },
+    "optional": true,
+    "priority": 51,
+    "tag": "user",
+    "phase": "microscopy"
+  },
+  {
     "id": "organism",
     "prompt": "What organism, cell line or material is this?",
     "label": "Organism / material",

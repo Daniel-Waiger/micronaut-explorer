@@ -18,7 +18,7 @@
 // rule keys on a per-assay fact already shown on Describe/Design/Naming;
 // this step summarizes, it does not re-surface guidance a second time.
 
-import { buildStudyDocument } from '../../engine/studydoc.js';
+import { buildStudyDocument, COMPARISON_MODE_LABELS } from '../../engine/studydoc.js';
 import { renderMarkdown } from '../../engine/render/markdown.js';
 import { renderCsv } from '../../engine/render/csv.js';
 import { renderJson } from '../../engine/render/json.js';
@@ -168,7 +168,7 @@ function reviewMapValue(value, fallback = 'Not decided') {
 }
 
 function reviewComparisonSummary(comparison) {
-  if (comparison?.mode === 'observational') return 'Observational study';
+  if (comparison?.mode === 'observational') return COMPARISON_MODE_LABELS.observational;
   if (comparison?.mode === 'groups') {
     const groups = Array.isArray(comparison.groups) ? comparison.groups.filter(Boolean) : [];
     return groups.length > 0 ? `Groups: ${groups.join(', ')}` : 'Groups not decided';
@@ -426,6 +426,13 @@ function renderControlsNode(parent, controls) {
     box.appendChild(note);
   }
 
+  if (controls.antibodyMessage) {
+    const note = document.createElement('p');
+    note.className = 'overview-controls-empty';
+    note.textContent = controls.antibodyMessage;
+    box.appendChild(note);
+  }
+
   const readoutLabel = document.createElement('div');
   readoutLabel.className = 'overview-controls-group-label';
   readoutLabel.textContent = 'Readout-specific';
@@ -448,6 +455,22 @@ function renderControlsNode(parent, controls) {
     empty.className = 'overview-controls-empty';
     empty.textContent = controls.readoutMessage;
     box.appendChild(empty);
+  }
+
+  if (controls.own && controls.own.length > 0) {
+    const ownLabel = document.createElement('div');
+    ownLabel.className = 'overview-controls-group-label';
+    ownLabel.textContent = 'Planned by you';
+    box.appendChild(ownLabel);
+
+    const list = document.createElement('ul');
+    list.className = 'overview-controls-list';
+    for (const text of controls.own) {
+      const li = document.createElement('li');
+      li.textContent = text;
+      list.appendChild(li);
+    }
+    box.appendChild(list);
   }
 
   parent.appendChild(box);
