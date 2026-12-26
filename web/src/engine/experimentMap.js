@@ -3,7 +3,7 @@
 // never infer orientation from prose or array positions themselves.
 
 import { classifyConformanceIssue } from './decisionTriage.js';
-import { designReplicatesNotApplicable } from './conditions.js';
+import { conditionIssues, designReplicatesNotApplicable } from './conditions.js';
 
 const EXPERIMENT_MAP_DECISION_TIERS = Object.freeze([
   'study-shape',
@@ -35,6 +35,21 @@ function levels(value) {
   return Array.isArray(value) ? value.map(experimentMapText).filter(Boolean) : [];
 }
 
+// Factor levels may be stored as text or as numbers.
+function experimentMapFactorLevelCount(factor) {
+  const values = object(factor).levels;
+  if (!Array.isArray(values)) return 0;
+  return values.filter((level) => Number.isFinite(level) || experimentMapText(level) !== '').length;
+}
+
+// The replicate-count rule belongs to conditions.js; ask it about this one value.
+function experimentMapReplicateCountInvalid(value) {
+  return (
+    experimentMapHasValue(value) &&
+    conditionIssues({ biologicalReplicates: value }).some((issue) => issue.field === 'biologicalReplicates')
+  );
+}
+
 function slotFor(slots, paths) {
   for (const path of paths) {
     const slot = object(slots[path]);
@@ -53,6 +68,29 @@ function stateFor(value, slots, paths, skipped, skippedIds) {
     return slot.needsReview || PROVISIONAL_TAGS.has(slot.tag) ? 'provisional' : 'answered';
   }
   return experimentMapIsSkipped(skipped, skippedIds) ? 'provisional' : 'missing';
+}
+
+// In a study that compares groups, a measurement needs at least two
+// conditions: the group levels, crossed with every factor's levels.
+function experimentMapComparison(assay, slots, skipped) {
+  const design = object(assay.design);
+  const groupCount = levels(object(design.groups).levels).length;
+  const factorCounts = (Array.isArray(design.factors) ? design.factors : []).map(experimentMapFactorLevelCount);
+  const conditionCount = factorCounts.reduce((total, count) => total * (count || 1), groupCount || 1);
+  const entered = groupCount > 0 || factorCounts.some((count) => count > 0);
+  const paths = [];
+  if (groupCount > 0) paths.push(`assay:${assay.id}.design.groups`);
+  if (factorCounts.some((count) => count > 0)) paths.push(`assay:${assay.id}.design.factors`);
+  const skippedIds = [`measurement-groups:${assay.id}`, `assay:${assay.id}.design.groups`];
+  let state;
+  if (conditionCount < 2) {
+    state = stateFor('', slots, [], skipped, skippedIds);
+  } else {
+    state = paths.every((path) => stateFor(true, slots, [path], skipped, skippedIds) === 'answered')
+      ? 'answered'
+      : 'provisional';
+  }
+  return { state, needsSecondLevel: entered && conditionCount < 2 };
 }
 
 function validAssays(experiment) {
@@ -284,7 +322,7 @@ export function buildExperimentMap(experiment, inputs = {}) {
     decisions.push(decision('system', 'study-shape', 'Describe the system or material', 'Name the organism, material, sample, surface, or system being studied.', 'home', system.state));
   }
   if (modeState !== 'answered') {
-    decisions.push(decision('comparison-mode', 'study-shape', 'Choose a comparison structure', 'Say whether this study compares groups or is observational.', 'home', modeState));
+    decisions.push(decision('comparison-mode', 'study-shape', 'Choose a comparison structure', 'Say whether this study compares groups or describes one condition.', 'home', modeState));
   }
   // A groups study whose measurements have no groups yet is already covered
   // per-measurement below (measurement-groups:<id>) -- no separate study-wide
@@ -304,28 +342,42 @@ export function buildExperimentMap(experiment, inputs = {}) {
   for (const assay of orderedMeasurements(exp, assays)) {
     const measurement = byId.get(assay.id);
     const design = object(assay.design);
-    const assayGroups = levels(object(design.groups).levels);
-    const groupState =
-      mode === 'groups'
-        ? stateFor(assayGroups, slots, [`assay:${assay.id}.design.groups`], skipped, [`measurement-groups:${assay.id}`, `assay:${assay.id}.design.groups`])
-        : 'answered';
-    if (groupState !== 'answered') {
-      decisions.push(decision(`measurement-groups:${assay.id}`, 'measurement-design', `Define groups or factors for ${measurement.label}`, 'This measurement needs its own design definition.', 'design', groupState, assay.id));
+    const groupCheck = mode === 'groups' ? experimentMapComparison(assay, slots, skipped) : { state: 'answered' };
+    if (groupCheck.state !== 'answered') {
+      const label = groupCheck.needsSecondLevel
+        ? `Add a second group or factor level for ${measurement.label}`
+        : `Define groups or factors for ${measurement.label}`;
+      const reason = groupCheck.needsSecondLevel
+        ? 'A comparison needs at least two conditions.'
+        : 'This measurement needs its own design definition.';
+      decisions.push(decision(`measurement-groups:${assay.id}`, 'measurement-design', label, reason, 'design', groupCheck.state, assay.id));
     }
 
     const biologicalReplicates = design.biologicalReplicates;
     // 'Replicates do not apply' is itself the answer, so nothing stays open.
-    const replicateState = designReplicatesNotApplicable(design)
-      ? 'answered'
-      : stateFor(
-          biologicalReplicates,
-          slots,
-          [`assay:${assay.id}.design.biologicalReplicates`],
-          skipped,
-          [`biological-replicates:${assay.id}`, `assay:${assay.id}.design.biologicalReplicates`]
-        );
+    const notApplicable = designReplicatesNotApplicable(design);
+    // A typed count that cannot be used is not an answer, even after 'Decide later'.
+    const invalidCount = !notApplicable && experimentMapReplicateCountInvalid(biologicalReplicates);
+    let replicateState = 'answered';
+    if (invalidCount) {
+      replicateState = 'missing';
+    } else if (!notApplicable) {
+      replicateState = stateFor(
+        biologicalReplicates,
+        slots,
+        [`assay:${assay.id}.design.biologicalReplicates`],
+        skipped,
+        [`biological-replicates:${assay.id}`, `assay:${assay.id}.design.biologicalReplicates`]
+      );
+    }
     if (replicateState !== 'answered') {
-      decisions.push(decision(`biological-replicates:${assay.id}`, 'measurement-design', `Decide biological replicates for ${measurement.label}`, 'State the number of independent or biological replicates.', 'design', replicateState, assay.id));
+      const label = invalidCount
+        ? `Fix the biological replicate count for ${measurement.label}`
+        : `Decide biological replicates for ${measurement.label}`;
+      const reason = invalidCount
+        ? 'Enter a whole number of independent replicates, or mark replicates as not applicable.'
+        : 'State the number of independent or biological replicates.';
+      decisions.push(decision(`biological-replicates:${assay.id}`, 'measurement-design', label, reason, 'design', replicateState, assay.id));
     }
 
     const modality = experimentMapText(object(assay.acquisition).modality);

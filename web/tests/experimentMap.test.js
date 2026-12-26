@@ -329,3 +329,88 @@ test('the map measurement, study document, exports and design progress agree on 
   bare.assays[0].design.replicatesNotApplicable = true;
   assert.equal(designStepState(bare), 'complete');
 });
+
+// --- A comparison needs two conditions; a replicate count must be valid (L2) ---
+
+function designMap(design = {}, mode = 'groups', skipped = []) {
+  const study = orient(emptyExperiment(), { comparisonMode: mode });
+  defineMeasurement(study.assays[0], { assayGroups: [], biologicalReplicates: 3 });
+  Object.assign(study.assays[0].design, { factors: [] }, design);
+  const id = study.assays[0].id;
+  study.provenance.skipped = skipped.map((prefix) => `${prefix}:${id}`);
+  const map = buildExperimentMap(study);
+  return {
+    study,
+    map,
+    groups: map.decisions.find((item) => item.id === `measurement-groups:${id}`),
+    bio: map.decisions.find((item) => item.id === `biological-replicates:${id}`),
+  };
+}
+
+test('groups mode: one condition asks for a second level, two conditions are enough', () => {
+  const one = designMap({ groups: { levels: ['control'] } });
+  assert.equal(one.groups.label, 'Add a second group or factor level for Root architecture');
+  assert.equal(one.groups.reason, 'A comparison needs at least two conditions.');
+  assert.equal(one.groups.state, 'missing');
+  assert.equal(measurementStatus(one.map.measurements[0], { decisions: decisionTriage(one.map) }).plan, 'needs-decision');
+  assert.equal(designMap({ groups: { levels: ['control', 'drug'] } }).groups, undefined);
+});
+
+test('groups mode: factor levels count towards the conditions', () => {
+  assert.equal(designMap({ factors: [{ name: 'dose', levels: ['low', 'high'] }] }).groups, undefined);
+  assert.equal(
+    designMap({ factors: [{ name: 'dose', levels: ['low', 'high'] }, { name: 'time', levels: [] }] }).groups,
+    undefined
+  );
+  assert.equal(designMap({ groups: { levels: ['ct'] }, factors: [{ name: 'time', levels: [1, 24] }] }).groups, undefined);
+  const single = designMap({ factors: [{ name: 'dose', levels: ['low'] }] });
+  assert.equal(single.groups.label, 'Add a second group or factor level for Root architecture');
+});
+
+test('nothing entered keeps the old wording; observational and not-decided are unchanged', () => {
+  const none = designMap({ factors: [{ name: 'dose', levels: [] }] });
+  assert.equal(none.groups.label, 'Define groups or factors for Root architecture');
+  assert.equal(none.groups.reason, 'This measurement needs its own design definition.');
+  for (const mode of ['observational', 'not-decided']) {
+    assert.equal(designMap({}, mode).groups, undefined);
+    assert.equal(designMap({ groups: { levels: ['ct'] } }, mode).groups, undefined);
+  }
+});
+
+test('"Decide later" on the groups decision stays provisional', () => {
+  assert.equal(designMap({}, 'groups', ['measurement-groups']).groups.state, 'provisional');
+  assert.equal(designMap({ groups: { levels: ['ct'] } }, 'groups', ['measurement-groups']).groups.state, 'provisional');
+});
+
+test('drafted factor levels leave the groups decision provisional', () => {
+  const { study } = designMap({ factors: [{ name: 'dose', levels: ['low', 'high'] }] });
+  const id = study.assays[0].id;
+  study.provenance.slots[`assay:${id}.design.factors`] = { tag: 'llm_freetext', detail: 'drafted' };
+  const decision = buildExperimentMap(study).decisions.find((item) => item.id === `measurement-groups:${id}`);
+  assert.equal(decision.state, 'provisional');
+});
+
+test('an invalid replicate count keeps the decision open as a fix', () => {
+  const groups = { levels: ['ct', 'drug'] };
+  for (const biologicalReplicates of [0, -1, 2.5, 'three', 100]) {
+    for (const skipped of [[], ['biological-replicates']]) {
+      const { bio } = designMap({ groups, biologicalReplicates }, 'groups', skipped);
+      assert.equal(bio.label, 'Fix the biological replicate count for Root architecture', String(biologicalReplicates));
+      assert.equal(bio.reason, 'Enter a whole number of independent replicates, or mark replicates as not applicable.');
+      assert.equal(bio.state, 'missing');
+    }
+  }
+  assert.equal(designMap({ groups, biologicalReplicates: 3 }).bio, undefined);
+  assert.equal(
+    designMap({ groups, biologicalReplicates: null, technicalReplicates: null, replicatesNotApplicable: true }).bio,
+    undefined
+  );
+});
+
+test('the comparison-mode decision asks about groups or one condition', () => {
+  const map = buildExperimentMap(emptyExperiment());
+  assert.equal(
+    map.decisions.find((item) => item.id === 'comparison-mode').reason,
+    'Say whether this study compares groups or describes one condition.'
+  );
+});
