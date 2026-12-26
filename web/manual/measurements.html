@@ -64,7 +64,7 @@
         <li>Click <strong>Copy groups to measurements that have none</strong>, above the registry list.</li>
         <li>Every <em>other</em> measurement that has not yet defined its own groups gets a copy of the active measurement's group list. A measurement you already customized by hand is left alone — the toast tells you how many were applied and how many were skipped for that reason.</li>
       </ol>
-      <div class="callout tip"><p><strong>💡 Tip.</strong> Observational studies may legitimately have no groups at all on any measurement — nothing about this page forces you to invent one.</p></div>
+      <div class="callout tip"><p><strong>💡 Tip.</strong> A study with no comparison may legitimately have no groups at all on any measurement — nothing about this page forces you to invent one.</p></div>
     </section>
 
     <section>
@@ -111,7 +111,13 @@
         </tbody>
       </table>
       </div>
-      <p>A row shows one <strong>headline badge</strong> — the first of the three axes, always checked in that order (Definition, then Plan, then File checks), that isn't already at its own best status — plus the other two axes as smaller, muted chips beside it. The measurement's own page header shows the same three, unabbreviated. Splitting the old single word into three keeps each axis honest about what it actually checks, instead of one badge quietly speaking for all three at once.</p>
+      <p>A row shows one <strong>headline badge</strong> — the first of the three axes, always checked in that order (Definition, then Plan, then File checks), that isn't already at its own best status — plus the other two axes as smaller, muted chips beside it. On the registry row, the two smaller chips are prefixed with their axis (for example <strong>Plan: Open</strong> or <strong>File checks: Needs review</strong>). The measurement's own page header shows all three with that prefix, and each has a tooltip saying what it judges and what it does not. Splitting the old single word into three keeps each axis honest about what it actually checks, instead of one badge quietly speaking for all three at once.</p>
+      <ul>
+        <li><strong>Definition</strong> judges only that the measurement has a name and a readout. <strong>Deferred</strong> means one of them was skipped or is still provisional. It does not judge whether they are good ones.</li>
+        <li><strong>Plan</strong> reads <strong>Plan open</strong> until the measurement is defined. It then tracks three decisions: at least two conditions when the study compares groups (group levels times factor levels, so factors alone count), the number of biological replicates (or that replicates do not apply), and the modality. A replicate count such as 0 or a word stays an open decision until you fix it. It does not judge whether the design is adequate.</li>
+        <li><strong>File checks</strong> covers filename and export checks. It does not check scientific validity. A date or sample ID that you can fill in later is listed, but does not hold the measurement at <strong>Needs review</strong>.</li>
+      </ul>
+
       <div class="callout warn"><p><strong>⚠️ Careful.</strong> <strong>Plan decided</strong> — the <em>plan</em> axis's own best status — is scoped honestly: it means every open decision this measurement's own plan currently owns has been resolved, never that the experiment is correct, well-powered, or approved by anyone. It describes the <em>plan's completeness</em>, not the science, and it is a different claim from the file-checks axis's <strong>Checks pass</strong> — always confirm real acquisition settings at the microscope.</p></div>
     </section>
 

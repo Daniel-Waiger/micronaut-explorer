@@ -10,6 +10,18 @@ that existing history, not a scheme that was tracked from day one.
 ## [Unreleased]
 
 ### Added
+- **Unit IDs (optional)** on Samples & design: one ID for each independent
+  unit, used in that unit's filenames. Units without one use the Sample ID.
+  Up to 200 units. IDs left behind by a renamed group are reported and can be
+  removed.
+- **Controls you plan to run** on Samples & design. They are listed on Review
+  and in exports under "Planned by you".
+- The **Antibody labelling** question for fluorescence measurements. It
+  decides the antibody controls, and Review says when it has not been answered.
+- Samples & design shows the replicate totals in words, says that each row is
+  one planned file, and notes when a comparison has only one independent
+  replicate per condition.
+- The Data plan shows a table of the schedule arithmetic before the download.
 - The modality list is grouped by family: fluorescence light, label-free
   light, electron, scanning probe, and spectroscopy / chemical imaging. AFM,
   STM, brightfield, phase contrast, DIC, cryo-EM, FIB-SEM, FTIR imaging and
@@ -31,6 +43,36 @@ that existing history, not a scheme that was tracked from day one.
   not tied to any instrument.
 
 ### Changed
+- **Objectives** is now a checkbox list. The magnification is filled in from
+  the objective only when exactly one is chosen. A study saved with one
+  objective loads with it ticked.
+- The plan status "Ready to acquire" is now **Plan decided**. "Provisionally
+  defined" is now **Deferred**, and "Conformance" is now **File checks**.
+  Chips shown together are labelled with their scope and have a tooltip.
+- A study that compares groups now needs at least two conditions in each
+  measurement, and factors count. A replicate count such as 0 or a word stays
+  an open decision. Some saved studies may now show "Needs a decision".
+- A missing acquisition date or sample ID no longer holds a study at "needs
+  review". Review says they can be assigned later.
+- Review lists a fact once, puts blocking items first, and the header names the
+  measurement and issue for a check.
+- Planned rows that would be saved under the same filename are now an error.
+- The secondary-antibody-only control is suggested for indirect labelling only.
+  "Fluorescence-minus-one" is now worded as a leave-one-out control.
+- The Research brief button is **Scan description**, with results under
+  **Suggestions from your description**. A replicate count is suggested only
+  when tied to independent units or technical repeats. Uncertain finds are
+  listed under **Needs your decision**. Replicate suggestions can be accepted.
+- The schedule multiplies mounting and acquisition by the number of samples,
+  starts on the saved date if it is today or later, and fits 09:00-17:00 days
+  (weekends included). A new file keeps the same event IDs as the last one made
+  by this version.
+- The comparison choices read **Compares groups or conditions** and **No
+  comparison (describes one condition)**.
+- The Study map explains what an experimental unit is, with examples from
+  different techniques.
+- The Data plan replicate number boxes are read-only when Samples & design sets
+  the counts.
 - Acquisition asks for the modality first.
 - The fluorophore, spectral view and panel assembly sections, the spillover
   check, and the stain/label control suggestions apply only to fluorescence
@@ -79,6 +121,11 @@ that existing history, not a scheme that was tracked from day one.
   `05UM`) is warned about.
 - The empty-groups hint on Samples & design follows the Study map's
   comparison choice.
+
+### Fixed
+- The Markdown export escapes the study title and research question.
+- The Data plan date box no longer shows "undefined".
+- A written Research brief counts as started.
 
 ## [0.21.0] - 2026-09-12
 

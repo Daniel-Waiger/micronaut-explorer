@@ -75,3 +75,15 @@ on Samples & design.
 - New filename parts (timepoint, position) and a configurable template.
 - Controls adding their own samples and files to the plan.
 - Paired versus independent units across groups.
+
+## Outcome
+
+All twelve tasks landed first try. Orchestrator additions during and after the
+run, each with a test: the scan reads "63x 1.4 NA" as a lens and accepts a
+describing word before the unit ("3 male mice per group"); the Measurements
+step uses the same two-conditions rule as the plan decisions; a prefixed chip
+does not repeat its scope word ("Plan: Open"); an item that can be assigned
+later is never offered as the next decision; the antibody note no longer says
+the controls "are not listed" when a label names an antibody target and they
+are listed (found by the docs task). Studies saved by the original app behave
+the same apart from the intended changes. Follow-ups are in `TASKS.md`.

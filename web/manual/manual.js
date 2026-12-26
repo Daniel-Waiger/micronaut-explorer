@@ -26,7 +26,7 @@
     { num: 7, file: 'conditions-controls.html', title: 'Conditions, Groups & Controls',
       blurb: 'Set up comparison groups, see the conditions they generate, and review the controls Micronaut suggests — with its reasoning attached.' },
     { num: 8, file: 'validation-naming.html', title: 'Validation & Naming',
-      blurb: 'Configure a naming convention, understand each conformance check, and fix a warning when one appears.' },
+      blurb: 'Configure a naming convention, understand each naming check, and fix a warning when one appears.' },
     { num: 9, file: 'review-exports.html', title: 'Review & Exports',
       blurb: 'Read your study’s readiness in one place, then export it as Markdown, SVG, CSV, JSON, a calendar file, a bench card, or an LLM prompt.' },
     { num: 10, file: 'saving-privacy.html', title: 'Saving, Backups & Privacy',

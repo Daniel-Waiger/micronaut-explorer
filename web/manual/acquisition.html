@@ -59,17 +59,18 @@
       <table>
         <thead><tr><th>Family</th><th>Extra boxes</th></tr></thead>
         <tbody>
-          <tr><td>Fluorescence light</td><td>Objective, Light sources / laser lines, Detectors, Labels / contrast</td></tr>
-          <tr><td>Label-free light</td><td>Objective, Detectors, Labels / contrast</td></tr>
+          <tr><td>Fluorescence light</td><td>Objectives, Light sources / laser lines, Detectors, Labels / contrast, Antibody labelling</td></tr>
+          <tr><td>Label-free light</td><td>Objectives, Detectors, Labels / contrast</td></tr>
           <tr><td>Electron</td><td>Magnification, Accelerating voltage, Detectors / signals, Coating, Labels / contrast</td></tr>
           <tr><td>Scanning probe</td><td>Imaging mode, Probe / tip, Scan size, Environment</td></tr>
-          <tr><td>Spectroscopy / chemical imaging</td><td>Objective, Excitation wavelength</td></tr>
+          <tr><td>Spectroscopy / chemical imaging</td><td>Objectives, Excitation wavelength</td></tr>
           <tr><td>Other</td><td>Magnification, Labels / contrast</td></tr>
         </tbody>
       </table>
       </div>
       <p><strong>Labels / contrast</strong> also stays visible for any family once it holds a value. With no modality and no labels yet, a line under the boxes asks you to choose a modality.</p>
-      <p>Objective, the acquisition settings and Modality come from built-in pick-lists. The lists are generic, not tied to any instrument, drafted by Claude and not reviewed by a specialist. Use <strong>Add your own…</strong> (or, for lists where you can tick several, the <em>Add your own</em> box and its <strong>Add</strong> button) for anything missing. Your items are stored with the study and offered again. Remove them under <strong>Settings → Your list items</strong>; answers that already use a removed item keep their text.</p>
+      <p>Objectives, the acquisition settings and Modality come from built-in pick-lists. The lists are generic, not tied to any instrument, drafted by Claude and not reviewed by a specialist. Use <strong>Add your own…</strong> (or, for lists where you can tick several, the <em>Add your own</em> box and its <strong>Add</strong> button) for anything missing. Your items are stored with the study and offered again. Remove them under <strong>Settings → Your list items</strong>; answers that already use a removed item keep their text.</p>
+      <p><strong>Objectives</strong> is a checkbox list: tick every objective the measurement uses. The filename's magnification is filled in from the objective only when exactly one is ticked.</p>
     </section>
 
     <section>
@@ -146,7 +147,7 @@
         </tbody>
       </table>
       </div>
-      <p>Only the first two modes — direct-conjugate and indirect antibody — count as "an antibody is actually involved" anywhere else in the app. That single fact is what lets Review's controls engine recommend an isotype control or a secondary-only control precisely when one makes sense, and skip it for a phalloidin- or fusion-protein-only panel where no antibody exists to control for (see <a href="conditions-controls.html#panel-controls">Conditions, Groups &amp; Controls</a>).</p>
+      <p>The <strong>Antibody labelling</strong> question (Acquisition) is the main statement of antibody use; among channel conjugation modes, only the first two — direct-conjugate and indirect antibody — count as "an antibody is actually involved" anywhere else in the app. That single fact is what lets Review's controls engine recommend an isotype control or a secondary-only control precisely when one makes sense, and skip it for a phalloidin- or fusion-protein-only panel where no antibody exists to control for (see <a href="conditions-controls.html#panel-controls">Conditions, Groups &amp; Controls</a>).</p>
       <p>Each channel row also offers:</p>
       <ul>
         <li>A <strong>fluorophore picker</strong>, drawn from the same spectral library the labels field uses, plus a custom-name option.</li>

@@ -43,7 +43,7 @@ Utilities
 ```
 
 - **Study map** — the shape of the study: the research question, the system or
-  material, whether you're comparing groups or observing, and what counts as one
+  material, whether you're comparing groups or conditions or describing one condition, and what counts as one
   independent experimental unit. Everything else follows from these. A study can
   hold several measurements that share a question and test article, each with its
   own modality, panel, and specimen; the persisted schema keeps them in its
@@ -57,20 +57,23 @@ Utilities
   answer the study question: search it, filter by status or modality, and open one
   to plan it. A measurement is one observation or analysis; some disciplines call
   it an assay. Each row shows a single headline badge drawn from three
-  independently scoped statuses — definition, plan, and export conformance —
-  plus the other two axes as muted chips beside it, never one collapsed word;
+  independently scoped statuses — definition, plan, and file checks —
+  plus the other two as labelled chips beside it, never one collapsed word;
   see [docs/plans/status-scopes.md](docs/plans/status-scopes.md) for the full
   model.
 - **Measurement** — opening a row gives you that measurement's whole plan on one
   scroll, because these three decide each other:
-  - *Samples & design* — groups, replication, and the conditions they generate.
+  - *Samples & design* — groups, replication, and the conditions they generate,
+    with an optional ID for each independent unit and a list of your own controls.
+    Each row is one planned file.
   - *Acquisition* — modality first, grouped by family (fluorescence light,
     label-free light, electron, scanning probe, spectroscopy, other), then the
-    settings for that family (such as objective, detectors, accelerating
+    settings for that family (such as objectives, detectors, accelerating
     voltage or probe), picked from generic lists you can extend
     (`web/kb/optionLists.json`, drafted and not reviewed by a specialist). Your
     added items are saved with the study and removed under Settings. Also
-    panel and readouts/controls, with modality-specific
+    panel and readouts/controls (an antibody question decides the antibody
+    controls), with modality-specific
     advice (STED / confocal / widefield / light-sheet / SEM-TEM / Raman) from a
     rules knowledge base (`web/kb/advisor.json`), plus, for fluorescence
     measurements only, the **Color panel**: a
@@ -92,7 +95,8 @@ Utilities
     and magnification parts are required only where the technique has them), reusing
     Classic's naming/validation logic ported to JS, plus a one-click **Download
     schedule (.ics)** export of the measurement's timing (built from the same
-    timing interview) that imports into any calendar app.
+    timing interview; per-sample times are multiplied by samples, over 09:00–17:00
+    days, weekends included) that imports into any calendar app.
 - **Review** — a shareable study diagram, export checks (a pass/needs-review/
   blocked verdict built from the app's own validators — it does not validate
   scientific validity, statistical power, ethics approval, biosafety, or

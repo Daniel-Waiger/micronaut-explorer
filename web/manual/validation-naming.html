@@ -69,13 +69,13 @@
           <table>
             <thead><tr><th>Field</th><th>What it means</th></tr></thead>
             <tbody>
-              <tr><td><strong>Date</strong></td><td>The date you acquired the images. Starts pre-filled with today's date until a real acquisition date is entered.</td></tr>
+              <tr><td><strong>Date</strong></td><td>The date you acquired the images. The box starts by showing today's date, and the preview on this page uses it. That date is not saved until you enter or change it, so Review and exports show UNKNOWN until then.</td></tr>
               <tr><td><strong>Modality</strong></td><td>The technique used, for example confocal, SEM or AFM.</td></tr>
               <tr><td><strong>Experiment type</strong></td><td>A short label for what kind of experiment this is, so related files group together (e.g. "CT" for a control).</td></tr>
               <tr><td><strong>Labels / contrast</strong></td><td>Dyes, fluorescent proteins, stains, coatings or contrast agents. Leave blank, or type <code>NONE</code>, for label-free work.</td></tr>
-              <tr><td><strong>Magnification</strong></td><td>X and the number, like <code>X40</code> or <code>X20000</code>. Filled in from the chosen objective, for modalities that have one (<code>63x/1.4 oil</code> gives <code>X63</code>); a typed value is rewritten the same way (<code>2.5x</code> gives <code>X2P5</code>).</td></tr>
-              <tr><td><strong>Sample</strong></td><td>A unique ID for this specimen or animal, so two files never get mixed up.</td></tr>
-              <tr><td><strong>Biological replicate #</strong> / <strong>Technical replicate #</strong></td><td>Which repeat this is — a different animal/dish/sample (biological), or a repeat measurement of the same one (technical). Leave blank if it doesn't apply.</td></tr>
+              <tr><td><strong>Magnification</strong></td><td>X and the number, like <code>X40</code> or <code>X20000</code>. Filled in from the objective when exactly one is chosen, for modalities that have one (<code>63x/1.4 oil</code> gives <code>X63</code>); a typed value is rewritten the same way (<code>2.5x</code> gives <code>X2P5</code>).</td></tr>
+              <tr><td><strong>Sample</strong></td><td>A unique ID for this specimen or animal, so two files never get mixed up. A unit with its own ID on Samples &amp; design (<a href="conditions-controls.html#unit-ids">Unit IDs</a>) uses that instead.</td></tr>
+              <tr><td><strong>Biological replicate #</strong> / <strong>Technical replicate #</strong></td><td>Which repeat this is — a different animal/dish/sample (biological), or a repeat measurement of the same one (technical). Leave blank if it doesn't apply. When Samples &amp; design sets the count, the box is read-only and each file is numbered for you.</td></tr>
               <tr><td><strong>Notes</strong></td><td>Anything else worth remembering about this specific file. Optional.</td></tr>
             </tbody>
           </table>
@@ -91,7 +91,7 @@
           <li><strong>"Every required filename value in this preview was supplied"</strong> — nothing is a placeholder any more.</li>
           <li><strong>"Generated preview placeholders — not supplied values"</strong> followed by a list — each entry names a field (e.g. <code>UNKNOWN is a generated placeholder for Modality</code>) that is still using the naming template's built-in default, not something you typed.</li>
         </ul>
-        <p>These placeholders keep the filename preview readable at every stage, but they aren't real answers — they're exactly what the Review step's readiness check looks for when it flags a measurement as "needs review." See <a href="review-exports.html#planner-checks">Planner checks</a>.</p>
+        <p>These placeholders keep the filename preview readable at every stage, but they aren't real answers — the Review step's export checks list them. A missing date or sample ID can be filled in later, so it does not by itself make a measurement "needs review"; other missing required values do. See <a href="review-exports.html#planner-checks">Planner checks</a>.</p>
       </section>
 
       <section>
@@ -117,7 +117,7 @@
         <h2 id="reading-issues">Reading the issues list</h2>
         <p>Below the planned-name list, an issues list shows anything the rules above caught — one line per issue, in the form <code>field: message</code>. Each message is written in plain terms first (what a valid value looks like) with the technical pattern only mentioned afterward for reference. Two severities appear:</p>
         <ul>
-          <li><strong>Error</strong> — a value you typed doesn't match the expected shape (an invalid magnification or notes value, or a sample ID with nothing usable in a filename). This blocks the study from being marked "ready" on Review.</li>
+          <li><strong>Error</strong> — a value you typed doesn't match the expected shape (an invalid magnification or notes value, a sample ID with nothing usable in a filename), or two planned rows would be saved under the same filename. Either blocks the study from being marked "ready" on Review.</li>
           <li><strong>Warning</strong> — something worth a second look but not necessarily wrong: an unrecognized label, a decimal point lost in a label (<code>0.5 uM</code> becomes <code>05UM</code>, which reads as 5; write <code>0p5</code> or <code>500nM</code>), or a filename that would make the full path too long for classic Windows path limits (260 characters). Warnings never block anything on their own — a long path may still work fine (a modern long-path setting, a non-Windows filesystem, WSL), so Micronaut surfaces the risk rather than silently truncating your filename.</li>
         </ul>
         <div class="callout try"><p><strong>🧪 Try it.</strong> Type <code>high power</code> into the Magnification box on any measurement's Data plan. You'll see an error explaining the expected shape (the letter X followed by the number) rather than a bare regular expression. Fix it to something like <code>X63</code> and watch the issue disappear.</p></div>

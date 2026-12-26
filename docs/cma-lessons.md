@@ -1,6 +1,6 @@
 # CMA pipeline lessons
 
-Maintained by the **cma-learner** stage after each execute run. (2026-12-25: lessons 57–60 added
+Maintained by the **cma-learner** stage after each execute run. (2026-12-26: lesson 61 added after the design-findings run; 2026-12-25: lessons 57–60 added
 after the technique-neutral lists and spillover runs; 2026-09-12: lessons 52–56 added after the app-review
 remediation run; 45/46/47 strengthened with new sightings.) Planner, executor
 and verifier agents MUST read this file before starting work and apply it. Keep it
@@ -433,6 +433,21 @@ Format per lesson: **practice — evidence — why it matters.**
     again: the plan's own acceptance case ("GFP 500/20 + YFP 545/20 clears the flag") was the
     orchestrator's hand estimate and was wrong by one percentage point (20.9 % against a 20 %
     threshold); the executor ran the formula, kept it, and published the deviation.
+
+61. **Let the LAST task be the docs task and require it to verify every sentence against the code
+    -- it is a second, differently-aimed reviewer.** — 2026-12-26 (design-findings run, 12 tasks,
+    12/12 first try): the manual task, told to back each statement with a file:line, found a
+    real defect the executor and its tests had missed -- with a label naming an antibody target
+    and the question unanswered, Review listed the antibody controls and its note said they
+    "are not listed". Writing "what does the app do here?" in plain words exposed a
+    contradiction that "does the test pass?" could not. Same run, things that worked: giving
+    each concurrent agent its own build directory and port range (one earlier build collided
+    on dist/); starting a later-wave task as soon as its real file dependencies were free,
+    instead of waiting for the wave. And one that recurred: a rule the spec placed in one
+    module was duplicated by a neighbour (the "two conditions" rule in the map vs the
+    Measurements progress) until the reviewer exported one helper -- lesson 49 again; when a
+    task tightens a rule, the plan should name every other module that answers the same
+    question.
 
 ## E. This repo's invariants (microscopy-naming-assistant)
 
