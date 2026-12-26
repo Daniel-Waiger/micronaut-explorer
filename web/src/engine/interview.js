@@ -90,6 +90,9 @@ export function loadQuestions(raw) {
       // Present only when set, so a question without them loads as before.
       ...(optionList ? { optionList } : {}),
       ...(entry.optional === true ? { optional: true } : {}),
+      // A choice with inline options that can be un-answered again: the text
+      // of its selectable blank.
+      ...(typeof entry.blankLabel === 'string' && entry.blankLabel ? { blankLabel: entry.blankLabel } : {}),
       askWhen: entry.askWhen,
       priority: typeof entry.priority === 'number' ? entry.priority : 0,
       tag: typeof entry.tag === 'string' && entry.tag ? entry.tag : DEFAULT_ANSWER_TAG,

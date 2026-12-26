@@ -24,7 +24,7 @@ const ORIENTATION_QUESTIONS = Object.freeze([
 const STUDY_MAP_READOUT_QUESTION = Object.freeze({ id: 'readout', optionList: 'readout', allowOther: true, type: 'choice' });
 const STUDY_MAP_READOUT_LIST_ID = 'study-map-readout-options';
 
-const COMPARISON_MODE_PROMPT = 'Will you compare groups or conditions, or is this an observational study?';
+const COMPARISON_MODE_PROMPT = 'Will you compare groups or conditions, or describe one condition?';
 
 function studyMapText(value) {
   return typeof value === 'string' ? value : '';
@@ -248,7 +248,7 @@ export function createStudyMap({ store, router, getMap, optionLists, readouts, d
     }
     const help = doc.createElement('p');
     help.className = 'proposals-empty';
-    help.textContent = 'Examples: irrigated and dry plants; amended and unamended soil; coated and uncoated food films; or a descriptive survey of surface roughness.';
+    help.textContent = 'Examples: treated and untreated cells; polished and unpolished metal; or a descriptive survey of surface roughness.';
     fieldset.appendChild(help);
     const currentMode = map.comparison?.mode || 'not-decided';
     for (const choice of Object.entries(COMPARISON_MODE_LABELS)) {
@@ -298,8 +298,8 @@ export function createStudyMap({ store, router, getMap, optionLists, readouts, d
         label: 'Research question',
         value: studyMapText(map.question?.value),
         multiline: true,
-        placeholder: 'e.g. Does drought change tomato root growth?',
-        help: 'Examples: Does compost change soil respiration? Does a coating improve a food package barrier? Does polishing change a surface texture seen by microscopy?',
+        placeholder: 'e.g. Does the treatment change cell shape?',
+        help: 'Examples: Does a drug treatment change cell shape? Does polishing change a surface texture seen by microscopy?',
         onInput: (value) => write('researchQuestion', value),
       });
       content.appendChild(field.row);
@@ -310,8 +310,8 @@ export function createStudyMap({ store, router, getMap, optionLists, readouts, d
         id: 'study-map-system',
         label: 'System or material',
         value: studyMapText(map.system?.value),
-        placeholder: 'e.g. tomato seedlings in soil',
-        help: 'Examples: tomato seedlings, independently collected soil cores, a cheese-packaging film, or polished glass coupons imaged for surface texture.',
+        placeholder: 'e.g. HeLa cells, or a polymer film',
+        help: 'Examples: cultured cells on coverslips, or polished metal samples imaged for surface texture.',
         onInput: (value) => write('studyContext.system', value),
       });
       content.appendChild(field.row);
@@ -330,7 +330,7 @@ export function createStudyMap({ store, router, getMap, optionLists, readouts, d
           id: 'study-map-measurement-name',
           label: 'Measurement name',
           value: studyMapText(assay.label),
-          placeholder: 'e.g. Root architecture',
+          placeholder: 'e.g. Cell shape',
           help: 'Use a short name that will make sense in the map and measurement workspace.',
           onInput: (value) => {
             const address = scopeWrite(store.get(), 'label', assay.id);
@@ -341,8 +341,8 @@ export function createStudyMap({ store, router, getMap, optionLists, readouts, d
           id: 'study-map-measurement-observation',
           label: 'What will you measure or observe?',
           value: studyMapText(assay.readoutText) || studyMapText(assay.readout),
-          placeholder: 'e.g. root length and branching',
-          help: 'Examples: plant root architecture; CO₂ flux from soil; oxygen permeability of a packaging film; roughness measured from microscope images.',
+          placeholder: 'e.g. cell area, or surface roughness',
+          help: 'Examples: cell shape in fluorescence images; surface roughness measured from microscope images.',
         });
         bindReadoutInput(readout.control, assay.id);
         content.append(label.row, readout.row);
@@ -359,8 +359,8 @@ export function createStudyMap({ store, router, getMap, optionLists, readouts, d
         id: 'study-map-experimental-unit',
         label: 'Independent experimental unit',
         value: studyMapText(map.experimentalUnit?.value),
-        placeholder: 'e.g. one independently grown plant',
-        help: 'Examples: one plant grown in its own pot; one independently collected soil core; one separately fabricated film; or one separately prepared microscopy coupon.',
+        placeholder: 'e.g. one culture dish, or one wafer',
+        help: 'What is independently assigned or sampled: one animal, one culture dish, one coverslip, one wafer. A cell or a field of view is usually a repeat measurement of its unit, not a unit. Used to word the replicate counts on each measurement and shown in Review and exports.',
         onInput: (value) => write('studyContext.experimentalUnit', value),
       });
       content.appendChild(field.row);
@@ -564,7 +564,7 @@ export function createStudyMap({ store, router, getMap, optionLists, readouts, d
       id: 'study-map-title',
       label: 'Study title',
       value,
-      placeholder: 'e.g. Drought effects on tomato roots',
+      placeholder: 'e.g. Treatment effect on cell shape',
       help: 'Shown in Utilities > Restore and used to name exported files.',
       onInput: (next) => write('meta.title', next, 'meta.title'),
     });

@@ -10,7 +10,7 @@ import { copyToClipboard } from '../clipboard.js';
 import { loadQuestions, phaseQuestions } from '../../engine/interview.js';
 import { coerceAnswer, localDateInputValue } from '../questionControl.js';
 import { renderFieldInterview } from '../fieldInterview.js';
-import { buildIcsSchedule, renderIcs } from '../../engine/render/ics.js';
+import { buildIcsSchedule, renderIcs, scheduleSummary, WORKDAY_START_HOUR, WORKDAY_END_HOUR } from '../../engine/render/ics.js';
 import { downloadTextFile } from '../../core/persist.js';
 import { appendStepHeading } from '../stepHeading.js';
 
@@ -65,7 +65,7 @@ const FIELD_DEFS = [
     key: 'magnification',
     label: 'Magnification',
     placeholder: 'e.g. X63',
-    hint: 'The magnification, written as X and the number, like X40 or X20000. Filled in from the objective when one is chosen.',
+    hint: 'The magnification, written as X and the number, like X40 or X20000. Filled in from the objective when exactly one is chosen.',
   },
   {
     key: 'sample',
@@ -161,7 +161,7 @@ export function createNamingStep(kb) {
     // value the user already gave elsewhere (modality, collected by the
     // interview as acquisition.modality) shows up in the box it feeds rather
     // than leaving the box blank while the filename below quietly uses it.
-    // Magnification likewise shows the value derived from the chosen objective.
+    // Magnification likewise shows the value derived from a single chosen objective.
     // assayView() hoists the active assay's slices flat, exactly the shape
     // effectiveNamingFields (an engine function that must never learn
     // assays exist) already expects.
@@ -184,6 +184,23 @@ export function createNamingStep(kb) {
     groupValue.title = 'Set on Samples & design for this measurement -- not editable here.';
     groupRow.appendChild(groupValue);
 
+    // A replicate count set on Samples & design numbers each file itself, so
+    // the matching box is swapped for a read-only line, like Group.
+    const replicateRows = {};
+    const DESIGN_REPLICATE_KEYS = { biorep: 'biologicalReplicates', techrep: 'technicalReplicates' };
+
+    function syncReplicateRows(design) {
+      for (const [key, { editable, readonly, value }] of Object.entries(replicateRows)) {
+        const count = design?.[DESIGN_REPLICATE_KEYS[key]];
+        const fromDesign = Number.isInteger(count) && count >= 1;
+        editable.hidden = fromDesign;
+        readonly.hidden = !fromDesign;
+        value.textContent = fromDesign
+          ? `Set by Samples & design (${count} replicate${count === 1 ? '' : 's'}); each file gets its own number.`
+          : '';
+      }
+    }
+
     for (const field of FIELD_DEFS) {
       if (field.key === 'sample') grid.appendChild(groupRow);
       const row = document.createElement('label');
@@ -197,7 +214,7 @@ export function createNamingStep(kb) {
       const input = document.createElement('input');
       input.type = field.type || 'text';
       input.className = 'field-input';
-      input.placeholder = field.placeholder;
+      if (field.placeholder) input.placeholder = field.placeholder;
       // Native browser tooltip, on top of (not instead of) the placeholder
       // example above -- shows on hover regardless of whether the field is
       // filled in yet.
@@ -244,6 +261,20 @@ export function createNamingStep(kb) {
         input.addEventListener('input', refreshDateHelp);
       }
       grid.appendChild(row);
+      if (DESIGN_REPLICATE_KEYS[field.key]) {
+        const readonly = document.createElement('div');
+        readonly.className = 'field-row naming-replicate-readonly';
+        const readonlyLabel = document.createElement('span');
+        readonlyLabel.className = 'field-label';
+        readonlyLabel.textContent = field.label;
+        readonly.appendChild(readonlyLabel);
+        const value = document.createElement('span');
+        value.className = 'field-readonly-value';
+        value.title = 'Set on Samples & design for this measurement -- not editable here.';
+        readonly.appendChild(value);
+        grid.appendChild(readonly);
+        replicateRows[field.key] = { editable: row, readonly, value };
+      }
     }
 
     // The planned-names table. With a design this is every file the
@@ -309,7 +340,7 @@ export function createNamingStep(kb) {
     const scheduleHint = document.createElement('p');
     scheduleHint.className = 'proposals-empty supporting-description';
     scheduleHint.textContent =
-      'Roughly how long each bench/instrument task takes for you -- used to build a downloadable schedule, scaled to the planned sample count above. Enter hours and minutes; leave blank to skip.';
+      'Roughly how long each bench/instrument task takes for you, used to build a downloadable schedule. Mounting and acquisition are multiplied by the planned number of samples; repeat measurements of one sample are not counted separately, so include them in the time per sample. The schedule starts on the date you set above (tomorrow if you have not set one, or it has passed) and uses working days of 09:00 to 17:00; weekends are not skipped. Enter hours and minutes; leave blank to skip.';
     main.appendChild(scheduleHint);
 
     // Same name-builder field grid as the Microscopy step (ui/fieldInterview.js):
@@ -329,8 +360,54 @@ export function createNamingStep(kb) {
           const tag = existingTag ? editTagFor(existingTag) : question.tag || 'user';
           store.setPath(path, coerceAnswer(question, raw), tag, { slotKey });
           renderTimingGrid();
+          renderScheduleSummary();
         },
       });
+    }
+
+    const scheduleSummaryBox = document.createElement('div');
+    main.appendChild(scheduleSummaryBox);
+
+    // The arguments the on-page summary and the downloaded file share, so the
+    // two cannot disagree. The date is the STORED one: today's date shown in
+    // an untouched box is only a convenience, not a planned date.
+    function scheduleInput() {
+      const view = assayView(store.get(), assayId);
+      return {
+        timing: view.timing,
+        // Physical samples (technical replicates excluded) -- see
+        // engine/conditions.js's physicalSampleCount.
+        sampleCount: physicalSampleCount(view.design),
+        acquisitionDate: view.naming?.fields?.date,
+      };
+    }
+
+    function renderScheduleSummary() {
+      scheduleSummaryBox.textContent = '';
+      const summary = scheduleSummary(scheduleInput());
+      if (summary.rows.length === 0) return;
+      const table = document.createElement('table');
+      table.className = 'schedule-table';
+      const addRow = (cellTag, values) => {
+        const row = document.createElement('tr');
+        for (const value of values) {
+          const cell = document.createElement(cellTag);
+          cell.textContent = value;
+          row.appendChild(cell);
+        }
+        table.appendChild(row);
+      };
+      addRow('th', ['Stage', 'Per unit', 'Count', 'Total']);
+      for (const row of summary.rows) {
+        addRow('td', [row.stage, row.perUnit ?? '—', row.count ?? '—', row.total]);
+      }
+      scheduleSummaryBox.appendChild(table);
+      const starts = document.createElement('p');
+      starts.className = 'schedule-starts supporting-description';
+      starts.textContent =
+        `Starts ${localDateInputValue(summary.start)}; about ${summary.workingDays} working ` +
+        `day${summary.workingDays === 1 ? '' : 's'} of ${WORKDAY_END_HOUR - WORKDAY_START_HOUR} h; weekends are not skipped.`;
+      scheduleSummaryBox.appendChild(starts);
     }
 
     const downloadScheduleBtn = document.createElement('button');
@@ -340,30 +417,13 @@ export function createNamingStep(kb) {
     downloadScheduleBtn.title =
       'Downloads a bench schedule built from your timing answers above -- imports into Google Calendar, Outlook, or Apple Calendar with no login.';
     downloadScheduleBtn.addEventListener('click', () => {
-      const view = currentExperimentView();
-      // planFilenames(...).length is the planned FILE/acquisition-run count
-      // (one row per group x factor x biological replicate x TECHNICAL
-      // replicate); physicalSampleCount(view.design) is the physical-specimen
-      // count (technical axis excluded). Mounting a slide is a physical-
-      // sample operation, so it must scale by the latter, not the former --
-      // see engine/conditions.js's physicalSampleCount doc comment.
-      const acquisitionRunCount = planFilenames(view, namingConfigForView(view)).length;
-      const sampleCount = physicalSampleCount(view.design);
       const activeAssay = assayById(store.get(), assayId);
       const events = buildIcsSchedule({
+        ...scheduleInput(),
         assayLabel: (activeAssay && activeAssay.label) || 'This assay',
-        timing: view.timing,
-        sampleCount,
-        acquisitionRunCount,
-        // Tomorrow at 09:00 local -- a schedule dated "right now" would put
-        // its first block in the past for whichever calendar app renders
-        // it the moment the file is opened.
-        startDate: (() => {
-          const d = new Date();
-          d.setDate(d.getDate() + 1);
-          d.setHours(9, 0, 0, 0);
-          return d;
-        })(),
+        // Stable per study and measurement, so importing a newer file updates
+        // the earlier events.
+        scheduleId: `${store.get().meta?.id ?? ''}-${assayId}`,
       });
       if (events.length === 0) {
         if (typeof window !== 'undefined' && window.alert) {
@@ -442,7 +502,9 @@ export function createNamingStep(kb) {
     }
 
     function update() {
+      renderScheduleSummary();
       const view = currentExperimentView();
+      syncReplicateRows(view.design);
       // What the filenames below are actually built from: the boxes plus the
       // read-time fills (modality, magnification) planFilenames applies.
       const usedFields = effectiveNamingFields(view);

@@ -146,26 +146,30 @@ test('a section with no refresh (render() still returns undefined, pre-A2a/b/c) 
   }
 });
 
-test('(c) real getWorkflowProgress thunk: adding a group changes the header badges after the coalesced refresh', () => {
+test('(c) real getWorkflowProgress thunk: adding groups changes the header badges after the coalesced refresh', () => {
   const kb = realKb();
   const wrap = captureOnSectionChanged(createPanelStep(kb));
   const { stub, store, main } = mount(kb, { panelStep: wrap.wrapped });
   try {
     const before = badgeTexts(main);
 
-    // Drive the REAL design 'Add group' button, then type into the new
-    // level input -- exactly the interaction a user performs, through
-    // design.js's own real handlers, not a store.setPath from the test.
-    const design = section(main, 'design');
-    const addGroupBtn = design.querySelectorAll('button.add-factor-button').find((b) => b.textContent === 'Add group');
-    assert.ok(addGroupBtn, 'found the real Add group button');
-    addGroupBtn.dispatch('click');
+    // Drive the REAL design 'Add group' button, then type into the new level
+    // input, twice (a comparison needs two groups) -- exactly the interaction a
+    // user performs, through design.js's own real handlers, not a store.setPath
+    // from the test.
+    ['CT', 'TRE'].forEach((name, index) => {
+      const addGroupBtn = section(main, 'design')
+        .querySelectorAll('button.add-factor-button')
+        .find((b) => b.textContent === 'Add group');
+      assert.ok(addGroupBtn, 'found the real Add group button');
+      addGroupBtn.dispatch('click');
 
-    const levelInput = section(main, 'design').querySelectorAll('input.factor-levels')[0];
-    assert.ok(levelInput, 'found the new group level input');
-    levelInput.value = 'CT';
-    levelInput.dispatch('input');
-    assert.deepEqual(store.get().assays[0].design.groups.levels, ['CT'], 'store was really written');
+      const levelInput = section(main, 'design').querySelectorAll('input.factor-levels')[index];
+      assert.ok(levelInput, 'found the new group level input');
+      levelInput.value = name;
+      levelInput.dispatch('input');
+    });
+    assert.deepEqual(store.get().assays[0].design.groups.levels, ['CT', 'TRE'], 'store was really written');
 
     // design.js does not call onSectionChanged yet (A2a) -- call the captured
     // hook directly, standing in for that not-yet-landed call, so this test
@@ -179,7 +183,7 @@ test('(c) real getWorkflowProgress thunk: adding a group changes the header badg
     assert.notDeepEqual(
       after,
       before,
-      `header badges should reflect the real, re-derived workflow progress after the group was added -- before ${JSON.stringify(before)}, after ${JSON.stringify(after)}`
+      `header badges should reflect the real, re-derived workflow progress after the groups were added -- before ${JSON.stringify(before)}, after ${JSON.stringify(after)}`
     );
   } finally {
     stub.restore();
@@ -426,6 +430,20 @@ test("(A2a/R4-12) two empty 'Add group' rows produce no 'identical name segment'
     const issuesText = design.querySelector('.issues-list').textContent;
     assert.doesNotMatch(issuesText, /identical name segment/, 'two still-blank group rows must not read as a real filename collision');
     assert.match(issuesText, /name/i, 'a prompt to name the group is still shown');
+  } finally {
+    stub.restore();
+  }
+});
+
+test('the measurement header labels each of its three chips with its scope and explains it on hover', () => {
+  const { stub, main } = mount(realKb());
+  try {
+    const badges = main.querySelectorAll('.measurement-status-badge');
+    assert.equal(badges.length, 3);
+    ['Definition: ', 'Plan: ', 'File checks: '].forEach((prefix, index) => {
+      assert.ok(badges[index].textContent.startsWith(prefix), badges[index].textContent);
+      assert.ok(badges[index].title.length > 0, `${prefix} has no tooltip`);
+    });
   } finally {
     stub.restore();
   }

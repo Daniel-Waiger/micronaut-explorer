@@ -69,7 +69,9 @@ function attrNodeContent(kind, assay) {
     case 'controls': {
       const controls = assay.controls || {};
       const n = (Array.isArray(controls.panel) ? controls.panel.length : 0) + (Array.isArray(controls.readout) ? controls.readout.length : 0);
-      return { caption: 'Controls', value: n === 0 && controls.panelMessage ? 'see plan' : `${n} control(s)` };
+      const m = Array.isArray(controls.own) ? controls.own.length : 0;
+      const count = m > 0 ? `${n} suggested, ${m} yours` : `${n} suggested`;
+      return { caption: 'Controls', value: n === 0 && m === 0 && controls.panelMessage ? 'see plan' : count };
     }
     case 'files':
       return { caption: 'Filenames', value: `${Array.isArray(assay.filenames) ? assay.filenames.length : 0} planned` };

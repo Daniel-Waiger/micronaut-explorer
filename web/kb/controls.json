@@ -22,8 +22,8 @@
     {
       "id": "panel-fmo-control",
       "kind": "panel",
-      "title": "Fluorescence-minus-one (FMO) controls",
-      "why": "Once a panel reaches three or more colours, spectral spillover from every OTHER channel can shift where a real positive/negative boundary sits on a given channel -- a single-stain control alone does not show you that shifted boundary. An FMO sample (every fluorophore except the one you're gating on) does: it reproduces the real spillover background, so the gate you draw on the full panel is honest.",
+      "title": "Leave-one-out controls (fluorescence minus one)",
+      "why": "With three or more labels, light from the other channels can add to a channel in a way single-stain controls do not show, because the full mix of labels is not present. A sample stained with every label except one shows what that channel reads when its own label is absent and all the others are there. Most useful when a dim signal has to be told from background.",
       "when": { "all": [{ "eq": ["panel.derived.hasMarkersDeclared", true] }, { "gt": ["panel.derived.fluorophoreCount", 2] }] },
       "priority": 25
     },
@@ -32,7 +32,7 @@
       "kind": "panel",
       "title": "Secondary-antibody-only control",
       "why": "For indirect immunofluorescence (primary antibody + fluorophore-conjugated secondary), the secondary can bind nonspecifically or the sample can autofluoresce at the secondary's wavelength. Omitting the primary but keeping the secondary isolates that background from real signal.",
-      "when": { "all": [{ "eq": ["panel.derived.hasMarkersDeclared", true] }, { "eq": ["panel.derived.hasAntibody", true] }] },
+      "when": { "all": [{ "eq": ["panel.derived.hasMarkersDeclared", true] }, { "eq": ["panel.derived.hasIndirectAntibody", true] }] },
       "priority": 30
     },
     {

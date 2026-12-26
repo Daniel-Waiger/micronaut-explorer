@@ -316,7 +316,9 @@ test('regression-pin: adding assays[i].status leaves assays[i].state and summary
   const result = progress(study);
   assert.deepEqual(
     result.assays.map((assay) => assay.state),
-    ['needs-attention', 'needs-attention', 'needs-attention', 'needs-attention']
+    // The first and third only lack a date and sample ID, which can be
+    // assigned later, so their checks no longer ask for attention.
+    ['in-progress', 'needs-attention', 'in-progress', 'needs-attention']
   );
   assert.deepEqual(result.summary, { complete: 2, total: 5, state: 'needs-attention' });
   for (const assay of result.assays) {
@@ -379,4 +381,40 @@ test('a value in an optional setting alone makes the phase in-progress, an empti
   assert.deepEqual(step(), { state: 'in-progress', confirmed: 0, total: 1 });
   confirmField(study, 'naming.fields.sample', 'ABC01');
   assert.deepEqual(step(), { state: 'complete', confirmed: 1, total: 1 });
+});
+
+test('a written brief alone puts the Research brief in progress', () => {
+  const study = emptyExperiment();
+  assert.equal(primaryStep(progress(study), 'describe').state, 'not-started');
+  study.narrative.text = '   ';
+  assert.equal(primaryStep(progress(study), 'describe').state, 'not-started');
+  study.narrative.text = 'We compare surface roughness after polishing.';
+  assert.equal(primaryStep(progress(study), 'describe').state, 'in-progress');
+});
+
+test('a date and sample ID still to be assigned do not ask for a decision', () => {
+  const study = emptyExperiment();
+  study.assays[0].acquisition.modality = 'AFM';
+  study.assays[0].naming = { fields: { exptype: 'ROUGH' } };
+  const result = progress(study);
+  assert.equal(primaryStep(result, 'overview').state, 'complete');
+  assert.equal(result.assays[0].steps.naming.state, 'complete');
+});
+
+test('Measurements progress uses the same "two conditions" rule as the plan decisions', () => {
+  // Found in review: the map accepted a factors-only comparison and refused a
+  // single group, while this step still looked only at "any group level".
+  const factorsOnly = orient(emptyExperiment(), 'groups');
+  factorsOnly.assays[0].design.groups.levels = [];
+  factorsOnly.assays[0].design.factors = [{ name: 'dose', levels: ['low', 'high'] }];
+  assert.equal(primaryStep(progress(factorsOnly), 'study').state, 'complete');
+
+  const oneGroup = orient(emptyExperiment(), 'groups');
+  oneGroup.assays[0].design.groups.levels = ['control'];
+  oneGroup.assays[0].design.factors = [];
+  assert.equal(primaryStep(progress(oneGroup), 'study').state, 'in-progress');
+
+  const twoGroups = orient(emptyExperiment(), 'groups');
+  twoGroups.assays[0].design.groups.levels = ['control', 'treated'];
+  assert.equal(primaryStep(progress(twoGroups), 'study').state, 'complete');
 });

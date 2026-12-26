@@ -1,4 +1,4 @@
-import { conditionIssues, designReplicatesNotApplicable, formatReplicateToken } from '../../engine/conditions.js';
+import { conditionIssues, designReplicateTotals, designReplicatesNotApplicable, formatReplicateToken, listConditionUnits, normalizeUnitIds } from '../../engine/conditions.js';
 import { finalizeFields, renderName } from '../../engine/naming.js';
 import { validateTargetPath } from '../../engine/validation.js';
 import { effectiveNamingFields, planFilenames } from '../../engine/plan.js';
@@ -6,6 +6,33 @@ import { createAdvicePanel } from '../advice.js';
 import { assayView, scopeWrite } from '../../core/assay.js';
 import { BASE_TEMPLATE, namingConfigForView } from '../../engine/namingConfig.js';
 import { appendStepHeading } from '../stepHeading.js';
+
+// The replicate totals in words; a part whose axis is not set is left out.
+function replicateSummaryText({ conditions, bioReps, units, techReps, files }, unitText) {
+  const eachUnit = unitText ? ` (each unit: ${unitText})` : '';
+  const unitsPart = `${conditions} condition(s) x ${bioReps} independent replicate(s) = ${units} unit(s)${eachUnit}`;
+  if (bioReps !== null && techReps !== null) {
+    return `${unitsPart}; ${techReps} repeat measurement(s) per unit = ${files} planned file(s).`;
+  }
+  if (bioReps !== null) return `${unitsPart}, 1 planned file each.`;
+  if (techReps !== null) {
+    return `${conditions} condition(s); ${techReps} repeat measurement(s) per condition = ${files} planned file(s).`;
+  }
+  return `${conditions} condition(s), 1 planned file each.`;
+}
+
+// Above this many units the per-unit ID inputs are not drawn.
+const MAX_UNIT_ID_ROWS = 200;
+
+// The 'Controls you plan to run' text as stored: one trimmed control per
+// non-blank line, at most 30 of 120 characters (the limits studydoc.js reads).
+function ownControlLines(text) {
+  return String(text)
+    .split(/\r?\n/)
+    .map((line) => line.trim().slice(0, 120).trim())
+    .filter(Boolean)
+    .slice(0, 30);
+}
 
 // Exported so ui/steps/study.js's group-vocabulary input parses its
 // comma-separated levels list with the identical rule this step's own group
@@ -85,9 +112,11 @@ export const designStep = {
     unitRow.appendChild(unitLabel);
     const unitValue = document.createElement('span');
     unitValue.className = 'base-name-value field-readonly-value';
-    const experimentalUnit = store.get().studyContext?.experimentalUnit;
-    unitValue.textContent =
-      typeof experimentalUnit === 'string' && experimentalUnit.trim() ? experimentalUnit.trim() : 'Not decided';
+    function experimentalUnitText() {
+      const text = store.get().studyContext?.experimentalUnit;
+      return typeof text === 'string' ? text.trim() : '';
+    }
+    unitValue.textContent = experimentalUnitText() || 'Not decided';
     unitRow.appendChild(unitValue);
     const editUnitButton = document.createElement('button');
     editUnitButton.type = 'button';
@@ -178,7 +207,7 @@ export const designStep = {
     // naming/panel-driven refresh never clobbers a value the user is mid-
     // typing in THIS section while some other section's write fires the
     // coalesced timer.
-    const lastPainted = { organism: '', bioRep: '', techRep: '', idScheme: '' };
+    const lastPainted = { organism: '', bioRep: '', techRep: '', idScheme: '', ownControls: '' };
 
     const organismRow = document.createElement('label');
     organismRow.className = 'field-row';
@@ -284,12 +313,38 @@ export const designStep = {
       "How many independently assigned or sampled units you have. Leave blank if this doesn't apply to your experiment.",
       'bioRep'
     );
+    const techRepHintText =
+      'Repeat measurements of the SAME unit, for example fields of view, sections or wells. They improve the estimate for that unit; they do not increase the number of independent replicates.';
     const techRepInput = makeReplicatesRow(
-      'Technical replicates',
+      'Technical replicates (repeat measurements of the same unit)',
       'design.technicalReplicates',
-      "How many technical replicates you have -- repeat measurements of the SAME sample. Leave blank if this doesn't apply.",
+      techRepHintText,
       'techRep'
     );
+    const techRepHint = document.createElement('p');
+    techRepHint.className = 'proposals-empty supporting-description';
+    techRepHint.textContent = techRepHintText;
+    main.appendChild(techRepHint);
+
+    const totalsLine = document.createElement('p');
+    totalsLine.className = 'replicate-totals';
+    totalsLine.setAttribute('aria-live', 'polite');
+    main.appendChild(totalsLine);
+    // Advice only: deliberately not an issue, so it never affects status.
+    const singleRepNote = document.createElement('p');
+    singleRepNote.className = 'proposals-empty supporting-description replicate-note';
+    main.appendChild(singleRepNote);
+
+    function renderTotals() {
+      const totals = designReplicateTotals(currentDesign());
+      totalsLine.textContent = totals ? replicateSummaryText(totals, experimentalUnitText()) : '';
+      totalsLine.hidden = !totals;
+      const singleRep = totals?.bioReps === 1 && store.get().studyContext?.comparisonMode === 'groups';
+      singleRepNote.textContent = singleRep
+        ? 'With one independent replicate per condition, a difference between conditions cannot be told apart from unit-to-unit variation.'
+        : '';
+      singleRepNote.hidden = !singleRep;
+    }
 
     function writeReplicatesNotApplicable(value) {
       const { path, slotKey } = scopeWrite(store.get(), 'design.replicatesNotApplicable', assayId);
@@ -338,6 +393,169 @@ export const designStep = {
       notifyChanged();
     });
 
+    // Unit IDs: one ID per independent unit, used as that unit's sample token
+    // in its filenames (engine/plan.js).
+    const unitIdsBlock = document.createElement('details');
+    unitIdsBlock.className = 'reveal unit-ids';
+    const unitIdsSummary = document.createElement('summary');
+    unitIdsSummary.className = 'reveal-summary';
+    unitIdsSummary.textContent = 'Unit IDs (optional)';
+    unitIdsBlock.appendChild(unitIdsSummary);
+    const unitIdsIntro = document.createElement('p');
+    unitIdsIntro.className = 'proposals-empty supporting-description';
+    unitIdsIntro.textContent =
+      'Give each independent unit its own ID (animal, culture, sample…). Files of a unit without one use the measurement’s Sample ID from the Data plan.';
+    unitIdsBlock.appendChild(unitIdsIntro);
+    const unitIdsList = document.createElement('div');
+    unitIdsList.className = 'unit-ids-list';
+    unitIdsBlock.appendChild(unitIdsList);
+    main.appendChild(unitIdsBlock);
+
+    const unitIdsCap = document.createElement('p');
+    unitIdsCap.className = 'proposals-empty supporting-description unit-ids-cap';
+    main.appendChild(unitIdsCap);
+
+    // Outside the collapsed block, so saved IDs that stopped being used are seen.
+    const unitIdsOrphans = document.createElement('div');
+    unitIdsOrphans.className = 'unit-ids-orphans';
+    const unitIdsOrphanText = document.createElement('span');
+    unitIdsOrphanText.className = 'proposals-empty';
+    unitIdsOrphans.appendChild(unitIdsOrphanText);
+    const unitIdsOrphanButton = document.createElement('button');
+    unitIdsOrphanButton.type = 'button';
+    unitIdsOrphanButton.className = 'remove-factor-button';
+    unitIdsOrphanButton.textContent = 'Remove them';
+    unitIdsOrphans.appendChild(unitIdsOrphanButton);
+    main.appendChild(unitIdsOrphans);
+
+    // {key: {input, painted}} for the rows now drawn, and what they were drawn
+    // from. Rows are rebuilt only when the units themselves change: committing
+    // one input must not destroy the one the person is tabbing into.
+    let unitInputs = new Map();
+    let unitSignature = '';
+
+    function writeUnitIds(ids) {
+      const { path, slotKey } = scopeWrite(store.get(), 'design.unitIds', assayId);
+      store.setPath(path, ids, 'user', { slotKey });
+      renderConditions();
+      notifyChanged();
+    }
+
+    function commitUnitId(key, input) {
+      const stored = normalizeUnitIds(currentDesign().unitIds);
+      const before = Object.hasOwn(stored, key) ? stored[key] : '';
+      const after = normalizeUnitIds({ [key]: input.value })[key] || '';
+      input.value = after;
+      const entry = unitInputs.get(key);
+      if (entry) entry.painted = after;
+      if (after === before) return;
+      if (after) stored[key] = after;
+      else delete stored[key];
+      writeUnitIds(stored);
+    }
+
+    unitIdsOrphanButton.addEventListener('click', () => {
+      const design = currentDesign();
+      const current = new Set(listConditionUnits(design).units.map((unit) => unit.key));
+      const kept = Object.entries(normalizeUnitIds(design.unitIds)).filter(([key]) => current.has(key));
+      writeUnitIds(Object.fromEntries(kept));
+    });
+
+    function renderUnitIds() {
+      const design = currentDesign();
+      // An invalid replicate count expands as 1, which would report every
+      // later replicate's ID as unused and offer to delete it.
+      const countsValid = isValidReplicateValue(design.biologicalReplicates) && isValidReplicateValue(design.technicalReplicates);
+      const { units, unmatchedCount } = countsValid ? listConditionUnits(design) : { units: [], unmatchedCount: 0 };
+      const tooMany = units.length > MAX_UNIT_ID_ROWS;
+      const shown = tooMany ? [] : units;
+
+      unitIdsBlock.hidden = shown.length === 0;
+      unitIdsCap.hidden = !tooMany;
+      unitIdsCap.textContent = tooMany
+        ? `This design has ${units.length} units; unit IDs can be entered for designs of up to ${MAX_UNIT_ID_ROWS}.`
+        : '';
+      const orphaned = units.length > 0 ? unmatchedCount : 0;
+      unitIdsOrphans.hidden = orphaned === 0;
+      unitIdsOrphanText.textContent = orphaned === 0
+        ? ''
+        : `${orphaned} saved ID(s) belong to conditions or replicates that no longer exist and are not used.`;
+
+      const stored = normalizeUnitIds(design.unitIds);
+      const storedFor = (key) => (Object.hasOwn(stored, key) ? stored[key] : '');
+      const signature = JSON.stringify(shown.map((unit) => [unit.key, unit.bioToken]));
+      if (signature !== unitSignature) {
+        unitSignature = signature;
+        unitInputs = new Map();
+        unitIdsList.textContent = '';
+        for (const unit of shown) {
+          const conditionText = unit.conditionLabel || 'All files';
+          const row = document.createElement('div');
+          row.className = 'unit-id-row';
+          const condition = document.createElement('span');
+          condition.className = 'unit-id-condition';
+          condition.textContent = conditionText;
+          row.appendChild(condition);
+          const token = document.createElement('code');
+          token.className = 'unit-id-token';
+          token.textContent = unit.bioToken;
+          row.appendChild(token);
+          const input = document.createElement('input');
+          input.type = 'text';
+          input.className = 'field-input unit-id-input';
+          input.placeholder = 'e.g. M12';
+          input.setAttribute('aria-label', `ID for ${conditionText} ${unit.bioToken}`.trim());
+          input.value = storedFor(unit.key);
+          unitInputs.set(unit.key, { input, painted: input.value });
+          input.addEventListener('change', () => commitUnitId(unit.key, input));
+          input.addEventListener('blur', () => commitUnitId(unit.key, input));
+          row.appendChild(input);
+          unitIdsList.appendChild(row);
+        }
+        return;
+      }
+      for (const [key, entry] of unitInputs) {
+        // Pristine rule: never overwrite a focused or half-typed box.
+        if (document.activeElement === entry.input || entry.input.value !== entry.painted) continue;
+        entry.input.value = storedFor(key);
+        entry.painted = entry.input.value;
+      }
+    }
+
+    const ownHeading = document.createElement('div');
+    ownHeading.className = 'design-subheading';
+    ownHeading.textContent = 'Controls you plan to run';
+    main.appendChild(ownHeading);
+    const ownInput = document.createElement('textarea');
+    ownInput.className = 'field-input own-controls-input';
+    ownInput.rows = 3;
+    ownInput.placeholder = 'e.g. Vehicle only';
+    ownInput.setAttribute('aria-label', 'Controls you plan to run');
+    main.appendChild(ownInput);
+    const ownHint = document.createElement('p');
+    ownHint.className = 'proposals-empty supporting-description';
+    ownHint.textContent =
+      'One control per line. Listed in Review and exports under “Planned by you”. The app’s own suggestions are on Review.';
+    main.appendChild(ownHint);
+
+    function storedOwnControlsText() {
+      const own = assayView(store.get(), assayId).controls?.own;
+      return Array.isArray(own) ? own.join('\n') : '';
+    }
+
+    function commitOwnControls() {
+      const before = ownControlLines(storedOwnControlsText());
+      const after = ownControlLines(ownInput.value);
+      ownInput.value = after.join('\n');
+      lastPainted.ownControls = ownInput.value;
+      if (JSON.stringify(after) === JSON.stringify(before)) return;
+      const { path, slotKey } = scopeWrite(store.get(), 'controls.own', assayId);
+      store.setPath(path, after, 'user', { slotKey });
+      notifyChanged();
+    }
+    ownInput.addEventListener('change', commitOwnControls);
+    ownInput.addEventListener('blur', commitOwnControls);
+
     const idSchemeRow = document.createElement('label');
     idSchemeRow.className = 'field-row';
     const idSchemeLabel = document.createElement('span');
@@ -371,6 +589,11 @@ export const designStep = {
     conditionsHeading.className = 'design-subheading';
     conditionsHeading.textContent = 'Condition rows';
     main.appendChild(conditionsHeading);
+
+    const conditionsHint = document.createElement('p');
+    conditionsHint.className = 'proposals-empty supporting-description';
+    conditionsHint.textContent = 'Each row is one planned file (one image or acquisition).';
+    main.appendChild(conditionsHint);
 
     // Stage 1, shown once: the stem every file below shares. Without this the
     // reader has to diff two long filenames character by character to work out
@@ -576,6 +799,8 @@ export const designStep = {
       // root. assayView() hoists this assay's slices flat -- advisor rules
       // read acquisition.modality etc. and must never learn assays exist.
       advicePanel.update(assayView(store.get(), assayId));
+      renderTotals();
+      renderUnitIds();
 
       issuesList.textContent = '';
       for (const issue of issues) {
@@ -694,6 +919,8 @@ export const designStep = {
       bioRepInput.value = design.biologicalReplicates ?? '';
       techRepInput.value = design.technicalReplicates ?? '';
       idSchemeInput.value = design.idScheme || '';
+      ownInput.value = storedOwnControlsText();
+      lastPainted.ownControls = ownInput.value;
       lastPainted.organism = organismInput.value;
       lastPainted.bioRep = bioRepInput.value;
       lastPainted.techRep = techRepInput.value;
@@ -734,12 +961,14 @@ export const designStep = {
       syncOne(bioRepInput, 'bioRep', design.biologicalReplicates ?? '');
       syncOne(techRepInput, 'techRep', design.technicalReplicates ?? '');
       syncOne(idSchemeInput, 'idScheme', design.idScheme || '');
+      syncOne(ownInput, 'ownControls', storedOwnControlsText());
       syncReplicatesNotApplicable();
     }
 
     function refresh() {
       syncScalarInputs();
       if (emptyGroupsHint) emptyGroupsHint.textContent = emptyGroupsText();
+      unitValue.textContent = experimentalUnitText() || 'Not decided';
       renderConditions();
     }
 

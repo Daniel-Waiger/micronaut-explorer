@@ -65,15 +65,27 @@ function cardAcquisitionLines(acquisition) {
 }
 
 function cardControlsSection(controls) {
-  const all = [...((controls && controls.panel) || []), ...((controls && controls.readout) || [])];
-  const lines = all.map((c) => `- **${c.title}** -- ${c.why}`);
+  const bullet = (c) => `- **${c.title}** -- ${c.why}`;
+  const antibodyMessage = controls && controls.antibodyMessage;
+  // The antibody note sits after the panel controls, before the readout ones.
+  const lines = [
+    ...((controls && controls.panel) || []).map(bullet),
+    ...(antibodyMessage ? [antibodyMessage] : []),
+    ...((controls && controls.readout) || []).map(bullet),
+  ];
+  const suggested = lines.length - (antibodyMessage ? 1 : 0);
   const panelMessage = controls && controls.panelMessage;
+  const own = (controls && controls.own) || [];
+  const planned = own.length > 0 ? `\n\n**Planned by you**\n${own.map((text) => `- ${text}`).join('\n')}` : '';
   if (panelMessage) {
-    if (all.length === 0) return `_No controls recommended yet._\n\n${panelMessage}`;
-    return [panelMessage, '', ...lines].join('\n');
+    if (suggested === 0) return `_No controls recommended yet._\n\n${panelMessage}${planned}`;
+    return [panelMessage, '', ...lines].join('\n') + planned;
   }
-  if (all.length === 0) return '_No controls recommended yet -- answer the readout and Labels / contrast fields to see them._';
-  return lines.join('\n');
+  if (suggested === 0) {
+    if (antibodyMessage) return `_No controls recommended yet._\n\n${antibodyMessage}${planned}`;
+    return `_No controls recommended yet -- answer the readout and Labels / contrast fields to see them._${planned}`;
+  }
+  return lines.join('\n') + planned;
 }
 
 /**

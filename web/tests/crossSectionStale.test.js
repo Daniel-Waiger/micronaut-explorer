@@ -162,26 +162,29 @@ test('R6-02: groups edited in Samples & design do not refresh the Data plan Grou
 // complete every field the status is derived from and the badges still read
 // the state the page was opened in -- lesson 37's "what user action clears
 // this flag?" answered with "leaving the page and coming back".
-test('R6-08: the measurement header status badges follow in-page work (empty groups -> add one)', () => {
+test('R6-08: the measurement header status badges follow in-page work (empty groups -> add two)', () => {
   // Reseeded per red-team A4: with the original seed the derived status was
   // identical before and after its edits, so no badge could ever change. A
   // measurement with a readout, a modality, replicates and NO groups reads
-  // "Needs a decision" on the plan scope; adding a group through the real
-  // Add-group control flips it -- the freeze R6-08 documented was that this
+  // "Needs a decision" on the plan scope; adding two groups (a comparison needs
+  // two) through the real Add-group control flips it -- the freeze R6-08 documented was that this
   // never happened without leaving the page.
   const { stub, store, main } = mount({ emptyGroups: true });
   try {
     const badgesBefore = main.querySelectorAll('.measurement-status-badge').map((b) => b.textContent);
     assert.equal(badgesBefore.length, 3, `three badges render: ${JSON.stringify(badgesBefore)}`);
 
-    const design = section(main, 'design');
-    const addGroupBtn = design.querySelectorAll('button.add-factor-button').find((b) => b.textContent === 'Add group');
-    assert.ok(addGroupBtn, 'found the real Add group button');
-    addGroupBtn.dispatch('click');
-    const levelInput = section(main, 'design').querySelectorAll('input.factor-levels')[0];
-    levelInput.value = 'CTRL';
-    levelInput.dispatch('input');
-    assert.deepEqual(store.get().assays[0].design.groups.levels, ['CTRL'], 'store was really written');
+    ['CTRL', 'DRUG'].forEach((name, index) => {
+      const addGroupBtn = section(main, 'design')
+        .querySelectorAll('button.add-factor-button')
+        .find((b) => b.textContent === 'Add group');
+      assert.ok(addGroupBtn, 'found the real Add group button');
+      addGroupBtn.dispatch('click');
+      const levelInput = section(main, 'design').querySelectorAll('input.factor-levels')[index];
+      levelInput.value = name;
+      levelInput.dispatch('input');
+    });
+    assert.deepEqual(store.get().assays[0].design.groups.levels, ['CTRL', 'DRUG'], 'store was really written');
     stub.window.advance(150);
 
     const badgesAfter = main.querySelectorAll('.measurement-status-badge').map((b) => b.textContent);

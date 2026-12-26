@@ -92,6 +92,28 @@ test('effectiveNamingFields is total: a malformed experiment yields an object, n
   assert.deepEqual(effectiveNamingFields({}), {});
 });
 
+// --- Objectives: a string (older saves) or a multi-choice array ------------
+
+const magnificationFor = (modality, objective) =>
+  effectiveNamingFields(experimentWith({ acquisition: { modality, objective } })).magnification;
+
+test('exactly one chosen objective (string or array) gives the magnification; several or none do not', () => {
+  assert.equal(magnificationFor('confocal', '63x'), 'X63');
+  assert.equal(magnificationFor('confocal', ['63x']), 'X63');
+  assert.equal(magnificationFor('confocal', ['', '63x/1.4 oil']), 'X63');
+  assert.equal(magnificationFor('confocal', ['10x', '63x']), undefined);
+  assert.equal(magnificationFor('confocal', []), undefined);
+  // The technique gate still applies to an array.
+  assert.equal(magnificationFor('AFM', ['63x']), undefined);
+});
+
+test('the study document lists every chosen objective', () => {
+  const study = emptyExperiment();
+  study.assays[0].acquisition = { ...study.assays[0].acquisition, modality: 'confocal', objective: ['10x', '63x'] };
+  const markdown = renderMarkdown(buildStudyDocument(study, realKb(), NAMING_CONFIG, REAL_BASE_TEMPLATE));
+  assert.match(markdown, /Objectives(\*\*)?:(\*\*)? 10x, 63x/);
+});
+
 // --- The standalone / "tool box" case: no design at all -------------------
 
 test('with NO design at all, planFilenames yields exactly one name built from the fields alone', () => {
@@ -526,4 +548,22 @@ test('under an id scheme the decimal warning quotes the underscored segment that
 test('a design factor named like an exempt template field is still checked', () => {
   const rows = planFilenames(decimalPlanExperiment(['1.5'], 'magnification'), planConfig());
   assert.deepEqual(rows[0].issues.map((i) => i.field), ['magnification']);
+});
+
+// --- Unit IDs (design.unitIds) -------------------------------------------
+
+const unitIdDesign = { groups: { levels: ['Vehicle', 'Drug'] }, biologicalReplicates: 2, technicalReplicates: 2 };
+
+test('a unit ID is the sample token of exactly that unit\'s rows', () => {
+  const design = { ...unitIdDesign, unitIds: { 'Vehicle#2': ' m 12 ', 'Drug#1': 'm-13', 'Gone#1': 'zz' } };
+  const planned = planFilenames(experimentWith({ design, fields: { sample: 'stock' } }), planConfig());
+  const sample = planned.map((entry) => entry.filename.match(/_(STOCK|M_12|M-13)_/)[1]);
+  assert.deepEqual(sample, ['STOCK', 'STOCK', 'M_12', 'M_12', 'M-13', 'M-13', 'STOCK', 'STOCK']);
+});
+
+test('a unit ID gets the same loss reporting as the measurement sample ID', () => {
+  const design = { ...unitIdDesign, unitIds: { 'Vehicle#1': '###', 'Drug#2': 'mouse\u03b1' } };
+  const planned = planFilenames(experimentWith({ design, fields: { sample: 'ok' } }), planConfig());
+  const sampleIssues = planned.map((entry) => entry.issues.filter((i) => i.field === 'sample').map((i) => i.severity));
+  assert.deepEqual(sampleIssues, [['error'], ['error'], [], [], [], [], ['warning'], ['warning']]);
 });

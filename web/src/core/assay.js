@@ -84,6 +84,8 @@ export function emptyAssay(id) {
       replicatesNotApplicable: false,
       idScheme: '',
       conditions: [],
+      // {unitKey: sample ID}, keyed by engine/conditions.js's conditionUnitKey.
+      unitIds: {},
     },
     // spillover.acknowledged: user acknowledgements of spectral-overlap flags
     // (engine/spectra.js's flagPanelOverlaps / engine/panelAssembly.js's
@@ -93,7 +95,8 @@ export function emptyAssay(id) {
     // core/schema.js migrate() -> normalizePanelSpillover (loads), and
     // core/importValidate.js's `{...base.panel, ...raw.panel}` merge
     // (imports). See V3-N1 / red-team A2-P2.
-    panel: { targets: [], channels: [], spillover: { acknowledged: [] } },
+    // antibodyUse: the answer to 'Are antibodies used...'; '' is not stated.
+    panel: { targets: [], channels: [], spillover: { acknowledged: [] }, antibodyUse: '' },
     acquisition: {
       instrument: '',
       objective: '',
@@ -103,7 +106,8 @@ export function emptyAssay(id) {
       smallestFeatureNm: null,
       settings: {},
     },
-    controls: { positive: [], negative: [], notes: '' },
+    // own: controls the user plans themselves, one string each.
+    controls: { positive: [], negative: [], notes: '', own: [] },
     naming: { fields: {} },
     // Bench/scope ETAs the timing interview (web/kb/questions.json,
     // phase 'timing') collects, feeding engine/render/ics.js's schedule --

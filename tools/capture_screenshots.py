@@ -150,8 +150,8 @@ SCREENS = [
         # deterministic free-text parser. Typing a sentence that only
         # restates facts already in the seeded "Bacterial viability" assay
         # (its real organism, marker, and magnification values -- see
-        # web/src/core/defaultStudy.js's ASSAY_SEEDS) and clicking "Review
-        # description" demonstrates that parser without inventing any new
+        # web/src/core/defaultStudy.js's ASSAY_SEEDS) and clicking "Scan
+        # description" demonstrates that scan without inventing any new
         # scientific claim.
         actions=[
             """

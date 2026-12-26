@@ -28,7 +28,7 @@
         <h2 id="what-youll-learn">What you'll be able to do</h2>
         <ul>
           <li>Write and save a free-text study description</li>
-          <li>Run "Review description" and understand exactly what it does and doesn't do</li>
+          <li>Run "Scan description" and understand exactly what it does and doesn't do</li>
           <li>Read a suggestion, see the exact text it matched, and Accept or Dismiss it</li>
           <li>Know which measurement a suggestion will be saved against</li>
           <li>Recognize when a review goes stale and needs to be re-run</li>
@@ -43,33 +43,34 @@
       </section>
 
       <section>
-        <h2 id="review-description">Review description: what the scan actually does</h2>
-        <p>Click <strong>Review description</strong> (disabled until you've written something) and Micronaut runs a one-time, synchronous scan of your saved text — not a model call, and nothing that "reads" your description the way a person would. It looks for four specific, exact-text things and nothing else:</p>
+        <h2 id="review-description">Scan description: what the scan does</h2>
+        <p>Click <strong>Scan description</strong> (disabled until you've written something) and Micronaut scans your saved text for exact matches. It does not read your description the way a person would. Results appear in <strong>Suggestions from your description</strong>. It looks for:</p>
         <ul>
-          <li>Marker or fluorophore names that match an alias in the built-in marker dictionary</li>
-          <li>Biological replicate counts</li>
-          <li>Magnification values</li>
-          <li>Unambiguous ISO dates</li>
+          <li>Marker or fluorophore names known to the built-in marker dictionary.</li>
+          <li>A magnification, such as <em>63x</em>. Wash and buffer strengths (<em>washed 3x</em>, <em>1x PBS</em>) and numerical aperture are skipped.</li>
+          <li>A date written YYYY-MM-DD.</li>
+          <li>Replicate counts, only when the wording ties the number to independent units (<em>3 mice per group</em>, <em>4 biological replicates</em>) or to technical repeats (<em>3 technical replicates</em>, <em>triplicate wells</em>).</li>
         </ul>
-        <p>Anything in your description that isn't one of those four things stays exactly as narrative — the app never claims to have understood your whole description, only to have found specific, checkable matches within it.</p>
+        <p>Finds that could mean two things, such as <em>n = 200 cells</em>, a bare <em>in triplicate</em>, two different magnifications or several dates, are listed under <strong>Needs your decision</strong>. Nothing is suggested for them: enter the value yourself. Everything else stays narrative.</p>
         <figure class="shot">
           <img src="images/02-research-brief.png" alt="Research brief screen: the free-text study description box and the deterministic scan's suggestions, each quoting the exact matched text, with Accept and Dismiss actions." loading="lazy"
                onerror="this.closest('.shot').classList.add('pending')">
           <div class="ph">Snapshot pending — images/02-research-brief.png</div>
-          <figcaption>Research brief — the study narrative above, and the review panel's suggestions (each quoting the exact text it matched) below. Shown in the practice tab (the teal bar at the top); your own study looks the same without it.</figcaption>
+          <figcaption>Research brief — the study narrative above, and the suggestions panel (each suggestion quoting the exact text it matched) below. Shown in the practice tab (the teal bar at the top); your own study looks the same without it.</figcaption>
         </figure>
         <div class="callout why"><p><strong>🔍 Why it works this way.</strong> An exact-text scan can be wrong about what you meant, but it can never invent a fact that wasn't already in your own words — every suggestion quotes back the text that produced it, so you can check its reasoning at a glance. That's a deliberate trade against a model that might "understand" more of your description but can't show you exactly why it proposed what it did.</p></div>
       </section>
 
       <section>
         <h2 id="accept-dismiss">Accepting or dismissing a suggestion</h2>
-        <p>Each candidate the review finds sits in the review panel with the exact quoted text it matched, and two actions: <strong>Accept suggestion</strong> writes that value into the matching structured field (promoting it to a value you've reviewed, not a weak guess — see <a href="big-ideas.html#provenance">Every field remembers where it came from</a>), while <strong>Dismiss</strong> sets it aside without touching the field. Nothing is written to any field until you explicitly accept it — the scan finding a match and a field actually changing are two separate, deliberate steps.</p>
+        <p>Each suggestion names its field and the section where that field lives, quotes the text it matched, and has two actions: <strong>Accept suggestion</strong> (shown as <strong>Replace current value</strong> when the field already holds something else) writes that value into the matching structured field (promoting it to a value you've reviewed, not a weak guess — see <a href="big-ideas.html#provenance">Every field remembers where it came from</a>), while <strong>Dismiss suggestion</strong> sets it aside without touching the field. Nothing is written to any field until you explicitly accept it — the scan finding a match and a field actually changing are two separate, deliberate steps.</p>
         <ol class="steps">
           <li>Read the quoted text next to each suggestion — it's exactly what the scan matched in your description.</li>
           <li>Click <strong>Accept suggestion</strong> to write it into the corresponding field below, or <strong>Dismiss</strong> to leave that field untouched.</li>
           <li>Continue reviewing the rest of the list; accepting or dismissing one doesn't affect the others.</li>
         </ol>
         <div class="callout warn"><p><strong>⚠️ Careful.</strong> Every accepted suggestion applies to <strong>one specific measurement</strong> — whichever was active when you ran the review. The page states this plainly above the field list ("Accepted measurement details will apply only to: ‹measurement name›"). If you switch the active measurement after running a review, accepting a suggestion becomes unavailable until you review again against the newly active one — the panel marks the review stale and asks you to re-run it, rather than silently applying an old match to the wrong measurement.</p></div>
+        <p>Accepted replicate counts are written to the measurement's Samples &amp; design section. Accepting one also clears <strong>Replicates do not apply</strong>.</p>
       </section>
 
       <section>
@@ -84,8 +85,8 @@
 
       <section class="quiz">
         <h2 id="self-check">Check yourself</h2>
-        <details class="quiz-q"><summary>You describe your organism, a marker name, and "we compared drought-stressed and well-watered plants" in the free-text box. Does Review description turn all of that into structured fields?</summary><p>No. The scan only looks for marker aliases, replicate counts, magnification, and unambiguous dates. Your comparison-groups sentence stays narrative — it isn't one of the four things the scan matches — unless you type the group names into the relevant field yourself.</p></details>
-        <details class="quiz-q"><summary>You run Review description while "Bacterial viability" is your active measurement, then switch to a different measurement before accepting a suggestion. What happens?</summary><p>The review is marked stale for the new active measurement, and accepting is blocked until you re-run Review description against it — a suggestion found for one measurement is never silently applied to a different one.</p></details>
+        <details class="quiz-q"><summary>You describe your organism, a marker name, and "we compared drought-stressed and well-watered plants" in the free-text box. Does Scan description turn all of that into structured fields?</summary><p>No. The scan only looks for known labels, replicate counts, magnification, and dates. Your comparison-groups sentence stays narrative — it isn't one of the things the scan matches — unless you type the group names into the relevant field yourself.</p></details>
+        <details class="quiz-q"><summary>You run Scan description while "Bacterial viability" is your active measurement, then switch to a different measurement before accepting a suggestion. What happens?</summary><p>The review is marked stale for the new active measurement, and accepting is blocked until you scan the description again for it — a suggestion found for one measurement is never silently applied to a different one.</p></details>
         <details class="quiz-q"><summary>Does clicking "Accept suggestion" change your saved study description text?</summary><p>No. Accepting only writes the suggested value into its matching structured field; your original narrative text is never rewritten by the review.</p></details>
       </section>
 

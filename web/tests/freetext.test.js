@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { parseFreeText } from '../src/engine/freetext.js';
 import { indexKb, loadKb } from '../src/core/kb.js';
+import { DEFAULT_PROFILE, validateFields } from '../src/engine/validation.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const kbPath = path.join(here, '..', 'kb', 'markers.json');
@@ -53,19 +54,118 @@ test('the same ambiguous words ARE real hits when spelled as an unambiguous alia
   assert.deepEqual(found, new Set(['HALO', 'SNAP']));
 });
 
-test('replicates: n=3, "n = 3", "3 replicates", and "triplicate" all yield 3', () => {
-  for (const text of ['n=3', 'n = 3', '3 replicates', 'we ran this in triplicate']) {
-    const result = parseFreeText(text, index);
-    const replicateProposal = result.proposals.find((p) => p.path === 'design.biologicalReplicates');
-    assert.ok(replicateProposal, `expected a replicates proposal for: ${text}`);
-    assert.equal(replicateProposal.value, 3, `for: ${text}`);
+function scan(text) {
+  return parseFreeText(text, index);
+}
+function valueOf(result, path) {
+  return result.proposals.find((p) => p.path === path)?.value;
+}
+const BIO = 'design.biologicalReplicates';
+const TECH = 'design.technicalReplicates';
+const MAG = 'naming.fields.magnification';
+const DATE = 'naming.fields.date';
+
+test('replicates: a count tied to an independent unit is proposed as biological', () => {
+  for (const text of [
+    '3 mice per group', '3 biological replicates', 'three independent experiments', 'n = 3 animals',
+    'n=3 independent experiments', 'Three independent biological repeats', '3 donors per condition',
+  ]) {
+    const result = scan(text);
+    assert.equal(valueOf(result, BIO), 3, text);
+    assert.equal(valueOf(result, TECH), undefined, text);
+    assert.deepEqual(result.ambiguous, [], text);
   }
 });
 
-test('replicates: "duplicate" yields 2', () => {
-  const result = parseFreeText('samples were run in duplicate', index);
-  const replicateProposal = result.proposals.find((p) => p.path === 'design.biologicalReplicates');
-  assert.equal(replicateProposal.value, 2);
+test('replicates: n=200 cells is never a biological count, and is left to the user', () => {
+  const result = scan('n=200 cells per condition from 3 mice');
+  assert.equal(valueOf(result, BIO), undefined);
+  assert.equal(valueOf(result, TECH), undefined);
+  assert.equal(result.ambiguous.length, 1);
+  assert.equal(result.ambiguous[0].kind, 'replicates');
+  assert.equal(result.ambiguous[0].evidence, 'n=200');
+  assert.equal(
+    result.ambiguous[0].message,
+    '"n=200" could be independent units or repeat measurements of the same unit. Enter the counts on Samples & design.',
+  );
+});
+
+test('replicates: technical wording is proposed as technical, alongside any biological count', () => {
+  const both = scan('triplicate technical wells from 4 biological replicates');
+  assert.equal(valueOf(both, TECH), 3);
+  assert.equal(valueOf(both, BIO), 4);
+  assert.deepEqual(both.ambiguous, []);
+  for (const [text, count] of [['duplicate wells', 2], ['4 technical replicates', 4], ['run as technical triplicates', 3]]) {
+    const result = scan(text);
+    assert.equal(valueOf(result, TECH), count, text);
+    assert.equal(valueOf(result, BIO), undefined, text);
+  }
+});
+
+test('replicates: unclear wording proposes nothing and returns one item each', () => {
+  for (const text of [
+    'we ran this in triplicate', 'samples were run in duplicate', 'n=3', 'n = 3', '3 replicates',
+    '10 fields per coverslip', '3 coverslips per group', '5 samples per group', 'repeated three times',
+    '3-5 mice per group', '3 or 4 biological replicates', '500 biological replicates',
+  ]) {
+    const result = scan(text);
+    assert.deepEqual(result.proposals.filter((p) => p.path.startsWith('design.')), [], text);
+    assert.equal(result.ambiguous.length, 1, text);
+    assert.ok(text.includes(result.ambiguous[0].evidence), text);
+  }
+  assert.equal(scan('n = 200 cells, in triplicate').ambiguous.length, 2);
+});
+
+test('replicates: two different biological counts are not guessed between', () => {
+  const result = scan('5 mice per group across 3 independent experiments');
+  assert.equal(valueOf(result, BIO), undefined);
+  assert.equal(result.ambiguous.length, 1);
+});
+
+test('magnification: buffers, washes, brands and apertures are not magnifications', () => {
+  for (const [text, expected] of [
+    ['washed 3x in PBS, imaged with a 63x objective', 'X63'],
+    ['objective (NA 1.4) at 63x', 'X63'],
+    ['10x Genomics libraries; imaged at 20x', 'X20'],
+    ['5x objective', 'X5'],
+    ['2.5x objective', 'X2P5'],
+    ['SEM at 20,000x', 'X20000'],
+    ['3x washes then 40x oil objective', 'X40'],
+    ['washed in PBS 3x', undefined],
+    ['1x PBS', undefined],
+    ['rinsed 3x before mounting', undefined],
+    ['blocked in 5x SSC', undefined],
+  ]) {
+    assert.equal(valueOf(scan(text), MAG), expected, text);
+  }
+});
+
+test('magnification: two different values with no lens word are left to the user', () => {
+  const result = scan('imaged at 10x and 40x');
+  assert.equal(valueOf(result, MAG), undefined);
+  assert.equal(result.ambiguous.length, 1);
+  assert.equal(result.ambiguous[0].kind, 'magnification');
+  assert.match(result.ambiguous[0].message, /"10x".*"40x"/);
+});
+
+test('every proposed magnification passes the app\'s own validator', () => {
+  for (const text of ['63x', 'x63', '2.5x objective', '20,000x', '0x', 'Magnification: 100', '1.23456x', '1234567x']) {
+    const value = valueOf(scan(text), MAG);
+    if (value === undefined) continue;
+    assert.deepEqual(validateFields({ magnification: value }, DEFAULT_PROFILE), [], text);
+  }
+});
+
+test('date: the measurement date is chosen only when the wording singles it out', () => {
+  assert.equal(valueOf(scan('IACUC approval 2024-01-15. Imaging planned for 2026-03-02'), DATE), '2026-03-02');
+  assert.equal(valueOf(scan('Imaging on 2026-03-02 (approval 2024-01-15).'), DATE), '2026-03-02');
+  assert.equal(valueOf(scan('2026-03-02 and again 2026-03-02'), DATE), '2026-03-02');
+  for (const text of ['2024-01-15 and 2026-03-02', 'Imaged 2026-03-02; imaged again 2026-03-09.']) {
+    const result = scan(text);
+    assert.equal(valueOf(result, DATE), undefined, text);
+    assert.equal(result.ambiguous.length, 1, text);
+    assert.equal(result.ambiguous[0].kind, 'date');
+  }
 });
 
 test('magnification: 63x, 63X, and x63 all normalize to X63', () => {
@@ -158,4 +258,26 @@ test('the module never writes to any store (no store import, no setPath call)', 
   const source = readFileSync(path.join(here, '..', 'src', 'engine', 'freetext.js'), 'utf-8');
   assert.ok(!/from ['"].*store\.js['"]/.test(source), 'must not import core/store.js');
   assert.ok(!/\bsetPath\s*\(/.test(source), 'must not call setPath');
+});
+
+// --- orchestrator review additions ---
+
+test('a lens written with its numerical aperture after it is still read as the magnification', () => {
+  // "63x 1.4 NA" looked like a dimension pair ("512 x 512") to the old rule.
+  const mag = (text) => parseFreeText(text, undefined).proposals.find((p) => p.path === 'naming.fields.magnification');
+  assert.equal(mag('Imaged with a 63x 1.4 NA oil objective.')?.value, 'X63');
+  assert.equal(mag('Imaged with a 40x 0.95NA objective.')?.value, 'X40');
+  // A real dimension pair is still skipped.
+  assert.equal(mag('Tiles of 512 x 512 pixels.'), undefined);
+  assert.equal(mag('A 3x 3 grid of fields.'), undefined);
+});
+
+test('an adjective between the count and the unit word does not hide a biological count', () => {
+  const bio = (text) => parseFreeText(text, undefined).proposals.find((p) => p.path === 'design.biologicalReplicates');
+  assert.equal(bio('We used 3 male mice per group.')?.value, 3);
+  assert.equal(bio('Four adult female rats per condition were imaged.')?.value, 4);
+  assert.equal(bio('n = 6 wild-type mice')?.value, 6);
+  // Words that are not listed adjectives still block it: these are not units.
+  assert.equal(bio('5 images of mice per group'), undefined);
+  assert.equal(bio('3 fields from mice per group'), undefined);
 });

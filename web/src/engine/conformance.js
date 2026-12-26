@@ -2,7 +2,7 @@
 // engines; it contains no DOM or UI imports.
 
 import { assayView } from '../core/assay.js';
-import { conditionIssues } from './conditions.js';
+import { conditionIssues, listConditionUnits, normalizeUnitIds } from './conditions.js';
 import { effectiveNamingFields, planFilenames, studyNameIssues } from './plan.js';
 import { finalizeFields } from './naming.js';
 import { namingConfigForView } from './namingConfig.js';
@@ -11,17 +11,21 @@ import { flagPanelOverlaps, resolveMeasurementFluorophores } from './spectra.js'
 import { normalizeSpilloverAcks } from './panelAssembly.js';
 import { assayLabel } from './studydoc.js';
 import { usesFluorescencePanel } from '../core/technique.js';
-import { classifyConformanceIssue } from './decisionTriage.js';
+import { classifyConformanceIssue, isBlockingSeverity } from './decisionTriage.js';
 
 function tagged(issues, section) {
   return issues.map((issue) => ({ ...issue, section }));
 }
 
-const BLOCKING_SEVERITIES = new Set(['error', 'fatal']);
+// `summarizeReadiness`'s own rule, exported so other modules never hand-roll the set.
+export { isBlockingSeverity };
 
-/** True if `sev` is a severity that blocks export/readiness (`summarizeReadiness`'s own rule, exported so other modules never hand-roll the set). */
-export function isBlockingSeverity(sev) {
-  return BLOCKING_SEVERITIES.has(sev);
+/**
+ * A classified issue that may wait: a value still a placeholder, for a fact
+ * that can be assigned later. It stays listed but does not hold readiness.
+ */
+function isDeferrableIssue(issue) {
+  return issue.section === 'incomplete' && issue.tier === 'later' && !isBlockingSeverity(issue.severity);
 }
 
 /**
@@ -32,13 +36,15 @@ export function isBlockingSeverity(sev) {
 function summarizeReadiness(issues) {
   let blocked = 0;
   let needsReview = 0;
+  let later = 0;
   for (const issue of issues) {
-    if (BLOCKING_SEVERITIES.has(issue && issue.severity)) blocked += 1;
+    if (isBlockingSeverity(issue && issue.severity)) blocked += 1;
+    else if (issue && issue.deferrable) later += 1;
     else needsReview += 1;
   }
   return {
     readiness: blocked > 0 ? 'blocked' : needsReview > 0 ? 'needs-review' : 'ready',
-    counts: { blocked, needsReview, total: issues.length },
+    counts: { blocked, needsReview, later, total: issues.length },
   };
 }
 
@@ -69,6 +75,13 @@ function defaultPlaceholderIssues(finalized, config) {
   return incomplete;
 }
 
+/** True when every unit of the design has its own ID, so every filename's sample is answered. */
+function everyUnitHasId(design) {
+  const { units } = listConditionUnits(design);
+  const ids = normalizeUnitIds(design.unitIds);
+  return units.length > 0 && units.every((unit) => Object.hasOwn(ids, unit.key));
+}
+
 function splitNamingIssues(issues, incomplete) {
   const incompleteFields = new Set(incomplete.map((issue) => issue.field));
   const errors = [];
@@ -83,8 +96,9 @@ function splitNamingIssues(issues, incomplete) {
 
 /**
  * Return `{readiness, counts, pass, issueCount, assays, crossAssayIssues}`.
- * `readiness` is authoritative: `ready` has no issues, `needs-review` has
- * warnings/incomplete values, and `blocked` has an error/fatal. `pass` is the
+ * `readiness` is authoritative: `ready` has no issues other than `deferrable`
+ * ones (counted in `counts.later`), `needs-review` has other warnings or
+ * incomplete values, and `blocked` has an error/fatal. `pass` is the
  * temporary compatibility alias for "not blocked".
  *
  * TOTAL: malformed input yields a zero-assay report rather than throwing.
@@ -108,7 +122,10 @@ export function checkConformance(experiment, kb, config, baseTemplate) {
     const incomplete = defaultPlaceholderIssues(finalized, viewConfig);
     const namingErrors = splitNamingIssues(validateFields(finalized, DEFAULT_PROFILE), incomplete);
     issues.push(...tagged(namingErrors, 'naming'));
-    issues.push(...tagged(incomplete, 'incomplete'));
+    const samplesAssigned = everyUnitHasId(design);
+    issues.push(
+      ...tagged(incomplete.filter((issue) => !(samplesAssigned && issue.field === 'sample')), 'incomplete')
+    );
 
     const pathMessages = new Map();
     // V4-N1: planFilenames is the one place a group/factor level reaches
@@ -118,15 +135,18 @@ export function checkConformance(experiment, kb, config, baseTemplate) {
     // deduped like the path-length warnings just above, so Review sees the
     // exact same message Design shows.
     const sanitizationMessages = new Map();
+    const collisionMessages = new Map();
     for (const entry of planFilenames(view, viewConfig)) {
       if (!entry.filename) continue;
       for (const issue of validateTargetPath(entry.filename)) {
         pathMessages.set(issue.message, issue);
       }
       for (const issue of entry.issues || []) {
-        sanitizationMessages.set(`${issue.field}|${issue.message}`, issue);
+        const bucket = issue.section === 'design' ? collisionMessages : sanitizationMessages;
+        bucket.set(`${issue.field}|${issue.message}`, issue);
       }
     }
+    issues.push(...collisionMessages.values());
     issues.push(...tagged([...pathMessages.values()], 'path'));
     issues.push(...tagged([...sanitizationMessages.values()], 'naming'));
 
@@ -176,6 +196,7 @@ export function checkConformance(experiment, kb, config, baseTemplate) {
       const classified = classifyConformanceIssue(issue);
       return {
         ...classified,
+        ...(isDeferrableIssue(classified) ? { deferrable: true } : {}),
         assayId: assay.id,
         assayLabel: label,
         stepId: classified.routeId,

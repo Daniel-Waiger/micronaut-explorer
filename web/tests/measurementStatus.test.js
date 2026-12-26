@@ -6,8 +6,10 @@ import {
   MEASUREMENT_STATUS_LABELS,
   MEASUREMENT_STATUS_TONES,
   MEASUREMENT_STATUS_FILTERS,
+  MEASUREMENT_STATUS_HINTS,
   measurementStatus,
   measurementStatusLabel,
+  measurementStatusScopedLabel,
 } from '../src/engine/measurementStatus.js';
 
 const MEASUREMENT = { id: 'm1', label: 'Bacterial viability', state: 'answered' };
@@ -24,25 +26,25 @@ test('three scopes, each with its own status list and labels', () => {
   assert.deepEqual(MEASUREMENT_STATUS_STATUSES.plan, ['open', 'needs-decision', 'ready']);
   assert.deepEqual(MEASUREMENT_STATUS_STATUSES.conformance, ['not-checked', 'blocked', 'needs-review', 'passes']);
   assert.equal(measurementStatusLabel('definition', 'draft'), 'Draft');
-  assert.equal(measurementStatusLabel('definition', 'provisional'), 'Provisionally defined');
+  assert.equal(measurementStatusLabel('definition', 'provisional'), 'Deferred');
   assert.equal(measurementStatusLabel('definition', 'defined'), 'Defined');
   assert.equal(measurementStatusLabel('plan', 'open'), 'Plan open');
   assert.equal(measurementStatusLabel('plan', 'needs-decision'), 'Needs a decision');
-  assert.equal(measurementStatusLabel('plan', 'ready'), 'Ready to acquire');
+  assert.equal(measurementStatusLabel('plan', 'ready'), 'Plan decided');
   assert.equal(measurementStatusLabel('conformance', 'not-checked'), 'Not checked');
   assert.equal(measurementStatusLabel('conformance', 'blocked'), 'Blocked');
   assert.equal(measurementStatusLabel('conformance', 'needs-review'), 'Needs review');
   assert.equal(measurementStatusLabel('conformance', 'passes'), 'Checks pass');
 });
 
-test('"Ready to acquire" labels plan:ready and nothing else', () => {
+test('"Plan decided" labels plan:ready and nothing else', () => {
   for (const scope of MEASUREMENT_STATUS_SCOPES) {
     for (const status of MEASUREMENT_STATUS_STATUSES[scope]) {
       const label = measurementStatusLabel(scope, status);
       if (scope === 'plan' && status === 'ready') {
-        assert.equal(label, 'Ready to acquire');
+        assert.equal(label, 'Plan decided');
       } else {
-        assert.notEqual(label, 'Ready to acquire');
+        assert.notEqual(label, 'Plan decided');
       }
     }
   }
@@ -187,4 +189,24 @@ test('malformed input degrades to the all-lowest record, headline definition:dra
   assert.equal(measurementStatusLabel('definition', 'not-a-status'), 'Draft');
   assert.equal(measurementStatusLabel('not-a-scope', 'draft'), 'Draft');
   assert.equal(measurementStatusLabel('plan', 'not-a-status'), 'Draft');
+});
+
+test('the third scope reads "File checks", in scoped labels and filter labels, with a hint per scope', () => {
+  assert.equal(measurementStatusScopedLabel('definition', 'defined'), 'Definition: Defined');
+  assert.equal(measurementStatusScopedLabel('plan', 'needs-decision'), 'Plan: Needs a decision');
+  assert.equal(measurementStatusScopedLabel('conformance', 'needs-review'), 'File checks: Needs review');
+  for (const entry of MEASUREMENT_STATUS_FILTERS.filter((item) => item.value.startsWith('conformance:'))) {
+    assert.match(entry.label, /^File checks: /);
+  }
+  assert.equal(MEASUREMENT_STATUS_HINTS.definition, 'Has a name and a readout.');
+  assert.match(MEASUREMENT_STATUS_HINTS.plan, /does not judge whether the design is adequate/);
+  assert.match(MEASUREMENT_STATUS_HINTS.conformance, /do not check scientific validity/);
+});
+
+test('a prefixed chip does not repeat its scope word ("Plan: Open", not "Plan: Plan open")', () => {
+  assert.equal(measurementStatusScopedLabel('plan', 'open'), 'Plan: Open');
+  assert.equal(measurementStatusScopedLabel('plan', 'ready'), 'Plan: Decided');
+  assert.equal(measurementStatusScopedLabel('plan', 'needs-decision'), 'Plan: Needs a decision');
+  assert.equal(measurementStatusScopedLabel('definition', 'defined'), 'Definition: Defined');
+  assert.equal(measurementStatusScopedLabel('conformance', 'passes'), 'File checks: Checks pass');
 });

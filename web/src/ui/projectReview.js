@@ -11,14 +11,13 @@
 const MAX_RENDERED_GROUPS = 20;
 const MAX_RENDERED_CANDIDATES = 30;
 const MAX_RENDERED_ASKS = 12;
-const MAX_RENDERED_REPAIRS = 12;
 const MAX_RENDERED_ISSUES = 12;
 
 const STATUS_TEXT = {
-  idle: 'No review yet. Add a description, then choose Review description.',
-  scanning: 'Checking exact text matches…',
-  complete: 'Exact-text review complete. Micronaut kept everything else as narrative, not structured data.',
-  stale: 'Description changed — review again before accepting suggestions.',
+  idle: 'Nothing scanned yet. Add a description, then choose Scan description.',
+  scanning: 'Scanning your description…',
+  complete: 'Scan complete. The rest of your description stays saved as you wrote it.',
+  stale: 'Description changed — scan again before accepting suggestions.',
 };
 
 const SOURCE_LABELS = {
@@ -48,30 +47,46 @@ function displayValue(value) {
 }
 
 function sourceLabel(source) {
-  return SOURCE_LABELS[source] || 'Review source';
+  return SOURCE_LABELS[source] || 'Text scan';
 }
 
 function boundedRows(items, cap) {
   return projectReviewUiList(items).slice(0, cap);
 }
 
+// The section of the app that shows the field a suggestion would fill. The
+// date is shown both under Acquisition and Data plan; Acquisition comes first.
+function projectReviewSectionName(path) {
+  const text = typeof path === 'string' ? path : '';
+  if (text === 'naming.fields.date') return 'Acquisition';
+  if (text.startsWith('naming.fields.')) return 'Data plan';
+  if (text.startsWith('design.')) return 'Samples & design';
+  if (text.startsWith('acquisition.') || text.startsWith('panel.')) return 'Acquisition';
+  if (text.startsWith('specimen.') || text.startsWith('readout')) return 'Research brief';
+  return '';
+}
+
+/** 'Magnification — Data plan': the field's name and where it lives, never its path. */
+function projectReviewFieldName(entry) {
+  const label = entry.questionLabel || 'Suggested field';
+  const section = projectReviewSectionName(entry.path);
+  return section ? `${label} — ${section}` : label;
+}
+
 function candidateActionLabel(candidate) {
-  const label = candidate.questionLabel || candidate.destination || 'field';
-  const destination = candidate.destination || candidate.path || 'unknown field';
+  const name = projectReviewFieldName(candidate);
   const value = displayValue(candidate.value);
   if (candidate.currentState === 'different-from-current') {
-    return `Replace current value for ${label} (${destination}) with ${value}`;
+    return `Replace current value for ${name} with ${value}`;
   }
   if (candidate.currentState === 'same-as-confirmed') {
-    return `Accept already confirmed ${label} (${destination}): ${value}`;
+    return `Accept already confirmed ${name}: ${value}`;
   }
-  return `Accept ${label} (${destination}): ${value}`;
+  return `Accept ${name}: ${value}`;
 }
 
 function candidateDismissLabel(candidate) {
-  const label = candidate.questionLabel || candidate.destination || 'field';
-  const destination = candidate.destination || candidate.path || 'unknown field';
-  return `Dismiss suggestion for ${label} (${destination}): ${displayValue(candidate.value)}`;
+  return `Dismiss suggestion for ${projectReviewFieldName(candidate)}: ${displayValue(candidate.value)}`;
 }
 
 function statusText(state) {
@@ -79,14 +94,15 @@ function statusText(state) {
 }
 
 /**
- * Create the always-present Review renderer.
+ * Create the always-present suggestions renderer.
  *
  * `state` is a buildProjectReview(...) result. The caller supplies callbacks:
  * - `onAcceptCandidate(id)` receives only the stable candidate identity;
  * - `onDismissCandidate(id)` receives only the stable candidate identity.
  *
  * `update(state, options)` refreshes review content; options may replace
- * either callback.
+ * either callback. `options.notice` is a plain message about an action that
+ * could not be completed; leaving it out clears the message.
  */
 export function createProjectReview({
   state = {},
@@ -97,10 +113,16 @@ export function createProjectReview({
 
   const element = document.createElement('section');
   element.className = 'project-review';
-  element.setAttribute('aria-label', 'Review');
+  element.setAttribute('aria-label', 'Suggestions from your description');
 
-  const heading = appendText(element, 'h2', 'project-review-heading', 'Review');
+  const heading = appendText(element, 'h2', 'project-review-heading', 'Suggestions from your description');
   heading.tabIndex = -1;
+  appendText(
+    element,
+    'p',
+    'project-review-intro',
+    'The app looks for dates, magnifications, replicate counts and known labels in the text above. Nothing is applied until you accept it.'
+  );
   const status = appendText(element, 'p', 'project-review-status', STATUS_TEXT.idle);
   status.setAttribute('role', 'status');
   status.setAttribute('aria-live', 'polite');
@@ -111,6 +133,9 @@ export function createProjectReview({
     'project-review-session-disclosure',
     'Suggestions stay in this tab until you change the description or switch measurements. Accept a suggestion to save it.'
   );
+  const noticeLine = appendText(element, 'p', 'project-review-notice', '');
+  noticeLine.setAttribute('role', 'alert');
+  noticeLine.hidden = true;
 
   const suggestions = document.createElement('section');
   suggestions.className = 'project-review-suggestions';
@@ -134,26 +159,12 @@ export function createProjectReview({
   notConverted.className = 'project-review-not-converted';
   notConverted.setAttribute('aria-labelledby', 'project-review-not-converted');
   appendText(notConverted, 'h3', 'project-review-section-heading', 'Not converted').id = 'project-review-not-converted';
-  appendText(
+  const rejectedLine = appendText(
     notConverted,
     'p',
-    'project-review-noncoverage',
-    'Micronaut does not treat the rest of this description as structured data. It remains in the saved narrative.'
+    'project-review-rejected-output',
+    'This could not be matched to a field and was not applied.'
   );
-  const notConvertedBody = document.createElement('div');
-  notConvertedBody.className = 'project-review-not-converted-body';
-  notConverted.appendChild(notConvertedBody);
-  const technicalErrors = document.createElement('details');
-  technicalErrors.className = 'project-review-technical-errors reveal';
-  technicalErrors.hidden = true;
-  const technicalErrorsSummary = document.createElement('summary');
-  technicalErrorsSummary.className = 'reveal-summary';
-  technicalErrorsSummary.textContent = 'Technical details';
-  technicalErrors.appendChild(technicalErrorsSummary);
-  const technicalErrorsBody = document.createElement('ul');
-  technicalErrorsBody.className = 'project-review-issues';
-  technicalErrors.appendChild(technicalErrorsBody);
-  notConverted.appendChild(technicalErrors);
   element.appendChild(notConverted);
 
   const planningDetails = document.createElement('details');
@@ -173,7 +184,7 @@ export function createProjectReview({
     let renderedCandidates = 0;
 
     if (groups.length === 0) {
-      appendText(suggestionsBody, 'p', 'project-review-empty', 'No structured suggestions found. Your full description is still saved as narrative.');
+      appendText(suggestionsBody, 'p', 'project-review-empty', 'No suggestions to show. Your full description is still saved.');
       return;
     }
 
@@ -181,10 +192,7 @@ export function createProjectReview({
       if (!projectReviewUiRecord(group) || renderedCandidates >= MAX_RENDERED_CANDIDATES) break;
       const groupElement = document.createElement('section');
       groupElement.className = 'project-review-group';
-      const groupLabel = group.questionLabel || group.destination || group.path || 'Suggested field';
-      appendText(groupElement, 'h4', 'project-review-destination-label', groupLabel);
-      appendText(groupElement, 'p', 'project-review-destination', `Destination: ${group.destination || group.path || 'unknown field'}`);
-      if (group.phase) appendText(groupElement, 'p', 'project-review-phase', `Project phase: ${group.phase}`);
+      appendText(groupElement, 'h4', 'project-review-destination-label', projectReviewFieldName(group));
       if (group.conflict) {
         appendText(groupElement, 'p', 'project-review-conflict', 'Two interpretations disagree. Choose one; neither has been applied.');
       }
@@ -253,67 +261,38 @@ export function createProjectReview({
     }
 
     if (projectReviewUiList(nextState.groups).length > groups.length || renderedCandidates < projectReviewUiList(nextState.candidates).length) {
-      appendText(suggestionsBody, 'p', 'project-review-truncated', 'Showing a bounded set of suggestions. Review the description again to refresh this list.');
+      appendText(suggestionsBody, 'p', 'project-review-truncated', 'Showing a bounded set of suggestions. Scan the description again to refresh this list.');
     }
   }
 
   function renderAsks(nextState) {
     decisionsBody.textContent = '';
     const asks = boundedRows(nextState.asks, MAX_RENDERED_ASKS);
-    if (asks.length === 0) {
-      appendText(decisionsBody, 'p', 'project-review-empty', 'No additional decisions were identified.');
-      return;
-    }
+    decisions.hidden = asks.length === 0;
+    if (asks.length === 0) return;
     const askList = document.createElement('ul');
     askList.className = 'project-review-asks';
     for (const ask of asks) {
+      const entry = projectReviewUiRecord(ask) ? ask : {};
       const item = document.createElement('li');
-      const source = projectReviewUiRecord(ask) ? sourceLabel(ask.source) : 'Review source';
-      const topic = projectReviewUiRecord(ask) && typeof ask.topic === 'string' ? ask.topic : 'Unspecified decision';
-      const why = projectReviewUiRecord(ask) && typeof ask.why === 'string' && ask.why ? ` — ${ask.why}` : '';
-      item.textContent = `${source}: ${topic}${why}`;
+      const topic = typeof entry.topic === 'string' ? entry.topic : 'Unspecified decision';
+      const why = typeof entry.why === 'string' && entry.why ? ` — ${entry.why}` : '';
+      appendText(item, 'p', 'project-review-ask-topic', `${topic}${why}`);
+      if (typeof entry.evidence === 'string' && entry.evidence) {
+        appendText(item, 'p', 'project-review-ask-evidence', `From your description: “${entry.evidence}”`);
+      }
       askList.appendChild(item);
     }
     decisionsBody.appendChild(askList);
   }
 
+  // Only proposals the engine turned down (source 'exact') belong here; the
+  // technical reason stays in the hover title, not in the page text.
   function renderNotConverted(nextState) {
-    notConvertedBody.textContent = '';
-    const repairs = boundedRows(nextState.repairs, MAX_RENDERED_REPAIRS);
-    const issues = boundedRows(nextState.issues, MAX_RENDERED_ISSUES);
-    if (repairs.length === 0 && issues.length === 0) {
-      appendText(notConvertedBody, 'p', 'project-review-empty', 'No rejected model output or repairs to show.');
-    } else if (repairs.length === 0) {
-      appendText(
-        notConvertedBody,
-        'p',
-        'project-review-rejected-output',
-        'Some model output could not be mapped to supported fields and was not applied.'
-      );
-    } else {
-      appendText(notConvertedBody, 'h4', 'project-review-subheading', 'Repairs');
-      const repairList = document.createElement('ul');
-      repairList.className = 'project-review-repairs';
-      for (const repair of repairs) {
-        const item = document.createElement('li');
-        item.textContent = projectReviewUiRecord(repair) && typeof repair.message === 'string' ? repair.message : 'Repair detail unavailable';
-        repairList.appendChild(item);
-      }
-      notConvertedBody.appendChild(repairList);
-    }
-    technicalErrorsBody.textContent = '';
-    technicalErrors.hidden = issues.length === 0;
-    technicalErrors.open = issues.length > 0;
-    if (issues.length > 0) {
-      for (const issue of issues) {
-        const item = document.createElement('li');
-        const source = projectReviewUiRecord(issue) ? sourceLabel(issue.source) : 'Review source';
-        const field = projectReviewUiRecord(issue) && typeof issue.field === 'string' ? issue.field : 'review';
-        const message = projectReviewUiRecord(issue) && typeof issue.message === 'string' ? issue.message : 'Rejected output';
-        item.textContent = `${source}, ${field}: ${message}`;
-        technicalErrorsBody.appendChild(item);
-      }
-    }
+    const rejected = boundedRows(nextState.issues, MAX_RENDERED_ISSUES)
+      .filter((issue) => projectReviewUiRecord(issue) && issue.source === 'exact');
+    notConverted.hidden = rejected.length === 0;
+    rejectedLine.title = rejected.map((issue) => `${issue.field}: ${issue.message}`).join('\n');
   }
 
   function update(nextState = {}, options = {}) {
@@ -324,6 +303,8 @@ export function createProjectReview({
 
     status.textContent = statusText(safeState);
     status.dataset.state = typeof safeState.status === 'string' ? safeState.status : 'idle';
+    noticeLine.textContent = typeof safeOptions.notice === 'string' ? safeOptions.notice : '';
+    noticeLine.hidden = !noticeLine.textContent;
     renderCandidates(safeState);
     renderAsks(safeState);
     renderNotConverted(safeState);

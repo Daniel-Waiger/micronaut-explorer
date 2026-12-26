@@ -1,6 +1,6 @@
 # Open tasks — Micronaut Planner
 
-Last updated: 2026-12-25
+Last updated: 2026-12-26
 
 > Near-term worklist. `ROADMAP.md` holds the long-range "why"; authoritative
 > scope for any listed item lives in its plan doc under `docs/plans/`.
@@ -171,15 +171,24 @@ Follow-ups still open:
 
 - list contents, technique families and the two spillover numbers (20 % share, 50 nm
   excitation separation, in `web/kb/spectra.json`) need a specialist's review
+- the control rules and their wording (`web/kb/controls.json`) need a specialist's review
 - settings are generic, not tied to an instrument (owner's decision; revisit if wanted)
 - characters other than a decimal point dropped from a label (`#`, `/`) are still not reported
 - the spillover estimate does not model brightness, detector type or modality, and its curves
   are symmetric bells (real emission spectra have longer red tails)
-- larger design findings from the 2026-12-25 review, not started: what "Ready to acquire" means;
-  per-row sample IDs and dates in the file plan; the control-suggestion rules (antibody
-  detection, FMO wording); the Research brief scanner's heuristics; schedule arithmetic; status
-  vocabulary; the "Observational study" label
-- the Markdown export prints the study title and research question unescaped
+- the header's next decision follows the map's decisions; a blocking export check leads its
+  tier on Review but not the header while map decisions are open
+- controls do not add their own samples or files to the plan; there are no filename parts for
+  timepoint or position; paired versus independent units across groups is not asked
+- a date typed for an acquisition applies to every file of the measurement
+- an untouched date box shows today and the Data plan preview uses it, but Review and exports
+  show UNKNOWN until the date is entered
+- numeric group levels in an imported study are not counted by the two-conditions rule
+- controls beyond 30 lines or 120 characters are cut on save without a message
+- the scan leaves some phrasings undecided ('zoom 2x with a 63x objective', two dates in one
+  sentence, a bare 'from 3 mice')
+- calendar events from a schedule file made before this run are not matched when a new file is
+  imported
 
 Found and fixed in the end-of-run review:
 
@@ -192,3 +201,21 @@ Fixed afterwards on the same branch:
 
 - the sample-ID format rule (three letters + two digits) blocked every export for IDs such as
   `Mouse12` or `M01`; any filename-safe ID is now accepted
+
+## Design findings (2026-12-26) — unreleased
+
+Plan: [docs/plans/design-findings.md](docs/plans/design-findings.md).
+Changelog entries are under `[Unreleased]`; no version was cut.
+
+Shipped:
+
+- Objectives are a checkbox list.
+- Statuses say what they measure (Plan decided, Deferred, File checks). A comparison needs two
+  conditions and a replicate count must be valid.
+- A date or sample ID that can be assigned later no longer holds a study at "needs review".
+- Optional unit IDs; rows that would share a filename are an error.
+- An "Antibody labelling" question decides the antibody controls; users can list their own.
+- The Research brief scan suggests a replicate count only when the wording supports it.
+- The schedule scales by samples, starts on the saved date and fits working days.
+- Plain comparison labels, experimental-unit help and replicate totals.
+- Guide, manual, README and release notes describe the above.

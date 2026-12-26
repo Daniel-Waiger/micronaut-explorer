@@ -1,17 +1,7 @@
-// AUD-14: ui/steps/naming.js's "Download schedule (.ics)" button used to pass
-// planFilenames(view, NAMING_CONFIG).length -- the planned FILE/acquisition-run
-// count (one row per group x factor x biological replicate x TECHNICAL
-// replicate) -- as buildIcsSchedule's `sampleCount`, so a bench-schedule's
-// MOUNTING minutes (a physical-slide operation, once per physical specimen)
-// were inflated by the whole technical-replicate factor. AUD-02 already
-// covers buildIcsSchedule's arithmetic (web/tests/ics.test.js); every case
-// there passes `sampleCount` as a literal, so the wiring in naming.js -- the
-// exact place the conflation lived -- has never been exercised until now.
-// This suite drives the real click handler end to end (real design ->
-// engine/conditions.js's physicalSampleCount -> engine/plan.js's
-// planFilenames -> engine/render/ics.js's buildIcsSchedule -> a real Blob)
-// rather than stubbing any of those functions, so it fails on a hardcoded
-// literal or an off-by-one the same way a wrong wire would.
+// The Data plan step's Schedule section and "Download schedule (.ics)" button,
+// driven end to end (real design -> physicalSampleCount -> ics.js -> a real
+// Blob). Per-sample times are multiplied by physical samples, never by planned
+// files, which also count technical replicates.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -93,7 +83,7 @@ function findDateInput(main) {
   return [...main.querySelectorAll('input')].find((input) => input.type === 'date');
 }
 
-test('the .ics schedule scales mounting by physical samples and acquisition by planned files -- NOT the same count', async () => {
+test('the .ics schedule scales mounting and acquisition by physical samples, not by planned files', async () => {
   const dom = createDomStub();
   dom.install();
   try {
@@ -135,20 +125,45 @@ test('the .ics schedule scales mounting by physical samples and acquisition by p
     assert.ok(capturedBlob, 'expected the schedule click to build and download a Blob');
     const icsText = await capturedBlob.text();
 
-    // Mounting is a physical-slide operation: scaled by physicalSampleCount
-    // (2), not the file count (6).
+    // Both per-sample stages scale by physicalSampleCount (2), not the file
+    // count (6).
     assert.match(icsText, /SUMMARY:Bench assay: Mounting \(2 samples\)/);
-    // icsEscapeText backslash-escapes the literal comma in the DESCRIPTION
-    // text (RFC 5545 3.3.11), hence `Mounting\,` below.
-    assert.match(icsText, /DESCRIPTION:Mounting\\, 12 min\/sample × 2 sample\(s\)\./);
-    assert.doesNotMatch(icsText, /Mounting \(6 sample/);
+    assert.match(icsText, /DESCRIPTION:12 min per sample x 2 samples = 24 min/);
+    assert.match(icsText, /SUMMARY:Bench assay: Acquisition \(2 samples\)/);
+    assert.match(icsText, /DESCRIPTION:8 min per sample x 2 samples = 16 min/);
+    assert.doesNotMatch(icsText, /\(6 (samples|runs)\)/);
+    assert.ok(icsText.includes(`UID:micronaut-mounting-${experiment.meta.id}-${assay.id}@planner`));
+  } finally {
+    dom.restore();
+  }
+});
 
-    // Acquisition re-measures the same mounted sample per technical
-    // replicate: scaled by the planned FILE count (6), not the physical
-    // sample count (2).
-    assert.match(icsText, /SUMMARY:Bench assay: Acquisition \(6 runs\)/);
-    assert.match(icsText, /DESCRIPTION:Acquisition\\, 8 min\/run × 6 run\(s\)\./);
-    assert.doesNotMatch(icsText, /Acquisition \(2 run/);
+test('the Schedule section shows the multiplication and the start line, and follows the date box', () => {
+  const dom = createDomStub();
+  dom.install();
+  try {
+    const experiment = experimentWithTechnicalReplicates();
+    experiment.assays[0].naming.fields.date = '2099-03-14';
+    const store = createStore(experiment);
+    const main = dom.document.createElement('div');
+    createNamingStep({ questions: [] }).render(main, store, { advisor: [], experience: 'expert' });
+
+    const rows = () => main.querySelector('.schedule-table').querySelectorAll('tr')
+      .map((row) => row.children.map((cell) => cell.textContent));
+    assert.deepEqual(rows(), [
+      ['Stage', 'Per unit', 'Count', 'Total'],
+      ['Mounting', '12 min per sample', '2 samples', '24 min'],
+      ['Acquisition', '8 min per sample', '2 samples', '16 min'],
+    ]);
+    assert.equal(
+      main.querySelector('.schedule-starts').textContent,
+      'Starts 2099-03-14; about 1 working day of 8 h; weekends are not skipped.'
+    );
+
+    const dateInput = findDateInput(main);
+    dateInput.value = '2099-04-02';
+    dateInput.dispatch('input');
+    assert.match(main.querySelector('.schedule-starts').textContent, /^Starts 2099-04-02;/);
   } finally {
     dom.restore();
   }
@@ -223,6 +238,56 @@ test('zero planned filenames takes the no-events branch and never downloads', ()
 
     assert.equal(downloadCalled, false, 'expected no download when there is nothing to schedule');
     assert.equal(alerted, true, 'expected the no-events guard to alert instead of downloading');
+  } finally {
+    dom.restore();
+  }
+});
+
+function renderNaming(experiment) {
+  const dom = createDomStub();
+  dom.install();
+  const store = createStore(experiment);
+  const main = dom.document.createElement('div');
+  const handle = createNamingStep({ questions: [] }).render(main, store, { advisor: [], experience: 'expert' });
+  const box = (label) => {
+    const rows = main.querySelector('.naming-grid').children.filter((row) => row.children[0].textContent === label);
+    const editable = rows.find((row) => row.querySelector('input'));
+    const readonly = rows.find((row) => row.querySelector('.field-readonly-value'));
+    return { editable, readonly, text: readonly.querySelector('.field-readonly-value').textContent };
+  };
+  return { dom, store, main, handle, box };
+}
+
+test('a replicate count set by the design makes that replicate # box read-only, and clearing it restores the box', () => {
+  const experiment = experimentWithTechnicalReplicates();
+  experiment.assays[0].design.biologicalReplicates = 3;
+  experiment.assays[0].design.technicalReplicates = null;
+  const { dom, store, handle, box } = renderNaming(experiment);
+  try {
+    let bio = box('Biological replicate #');
+    assert.equal(bio.editable.hidden, true);
+    assert.equal(bio.readonly.hidden, false);
+    assert.equal(bio.text, 'Set by Samples & design (3 replicates); each file gets its own number.');
+    assert.equal(box('Technical replicate #').editable.hidden, false);
+    assert.equal(box('Technical replicate #').readonly.hidden, true);
+
+    store.setPath('assays[0].design.biologicalReplicates', null, 'user');
+    store.setPath('assays[0].design.technicalReplicates', 1, 'user');
+    handle.refresh();
+    bio = box('Biological replicate #');
+    assert.equal(bio.editable.hidden, false);
+    assert.equal(bio.readonly.hidden, true);
+    assert.equal(box('Technical replicate #').editable.hidden, true);
+    assert.equal(box('Technical replicate #').text, 'Set by Samples & design (1 replicate); each file gets its own number.');
+  } finally {
+    dom.restore();
+  }
+});
+
+test('a field with no example text gets no placeholder', () => {
+  const { dom, main } = renderNaming(experimentWithTechnicalReplicates());
+  try {
+    assert.equal(Object.hasOwn(findDateInput(main), 'placeholder'), false);
   } finally {
     dom.restore();
   }

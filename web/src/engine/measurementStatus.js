@@ -15,7 +15,7 @@
 // `plan` cannot be judged before the measurement is `defined`: it reads
 // `open` until then, regardless of triage. Once defined, it is
 // `needs-decision` while some triage item this measurement owns is still
-// open, else `ready`. "Ready to acquire" is the label of plan:ready and of
+// open, else `ready`. "Plan decided" is the label of plan:ready and of
 // nothing else -- it describes the plan's completeness, never the science,
 // and never the export gate (that is conformance's job, and conformance
 // already owns issue severity; this module reads its verdict verbatim and
@@ -40,22 +40,30 @@ export const MEASUREMENT_STATUS_STATUSES = Object.freeze({
 
 const MEASUREMENT_STATUS_TOP = Object.freeze({ definition: 'defined', plan: 'ready', conformance: 'passes' });
 
-const MEASUREMENT_STATUS_SCOPE_TITLES = Object.freeze({
+export const MEASUREMENT_STATUS_SCOPE_TITLES = Object.freeze({
   definition: 'Definition',
   plan: 'Plan',
-  conformance: 'Conformance',
+  conformance: 'File checks',
+});
+
+// One line per scope saying what its status does and does not judge, shown as
+// the tooltip on each labelled chip.
+export const MEASUREMENT_STATUS_HINTS = Object.freeze({
+  definition: 'Has a name and a readout.',
+  plan: 'The design and acquisition decisions the app tracks are made. It does not judge whether the design is adequate.',
+  conformance: 'Filename and export checks. They do not check scientific validity.',
 });
 
 export const MEASUREMENT_STATUS_LABELS = Object.freeze({
   definition: Object.freeze({
     draft: 'Draft',
-    provisional: 'Provisionally defined',
+    provisional: 'Deferred',
     defined: 'Defined',
   }),
   plan: Object.freeze({
     open: 'Plan open',
     'needs-decision': 'Needs a decision',
-    ready: 'Ready to acquire',
+    ready: 'Plan decided',
   }),
   conformance: Object.freeze({
     'not-checked': 'Not checked',
@@ -195,4 +203,15 @@ export function measurementStatusLabel(scope, status) {
   const scoped = MEASUREMENT_STATUS_LABELS[scope];
   const label = scoped && scoped[status];
   return label || MEASUREMENT_STATUS_LABELS.definition.draft;
+}
+
+/** The label with its scope in front, e.g. 'Plan: Needs a decision'. */
+export function measurementStatusScopedLabel(scope, status) {
+  const title = MEASUREMENT_STATUS_SCOPE_TITLES[scope] || MEASUREMENT_STATUS_SCOPE_TITLES.definition;
+  const label = measurementStatusLabel(scope, status);
+  // The unprefixed label names its scope where it stands alone ("Plan
+  // open"); behind the prefix that word would be said twice.
+  const repeated = `${title} `;
+  const rest = label.startsWith(repeated) ? label.slice(repeated.length) : label;
+  return `${title}: ${rest.charAt(0).toUpperCase()}${rest.slice(1)}`;
 }

@@ -276,14 +276,18 @@ export const guideStep = {
           [
             'The open measurement',
             'Whichever measurement you opened, in three sections on one page: Samples & design ' +
-              '(groups or factors, independent and technical replicates, and conditions; ' +
-              'replicates can be marked as not applicable), Acquisition (asks for the modality first, then offers ' +
+              '(groups or factors, independent and technical replicates with their totals, and conditions; ' +
+              'replicates can be marked as not applicable; each row is one planned file; you can give each ' +
+              'independent unit its own ID and list the controls you plan to run), ' +
+              'Acquisition (asks for the modality first, then offers ' +
               'the settings lists and checks that fit that technique family; add your own list items ' +
-              'with “Add your own…” and manage them under Settings; the fluorophore panel, spillover ' +
+              'with “Add your own…” and manage them under Settings; more than one objective can be chosen, and ' +
+              'the filename’s magnification is taken from it only when exactly one is; the fluorophore panel, spillover ' +
               'check and stain-control suggestions appear only for fluorescence techniques), and Data ' +
-              'plan (filename template and fields, plus the bench-schedule .ics export).',
+              'plan (filename template and fields, plus the bench-schedule .ics export). Rows that would be ' +
+              'saved under the same filename are an error.',
           ],
-          ['Review', 'Whole-study summary: study map, conformance check, controls, planned files, and “Before the full study: a general checklist”.'],
+          ['Review', 'Whole-study summary: study map, file checks (filenames and exports, not scientific validity), controls, planned files, and “Before the full study: a general checklist”.'],
         ]);
       })
     );
@@ -308,7 +312,16 @@ export const guideStep = {
           ],
           [
             'Groups',
-            'Your experimental groups (e.g. control, treatment), such as CTL vs. OPP. Set once, per measurement, on that measurement’s Samples & design; “copy to measurements that have none” reuses them elsewhere without overwriting a measurement you have already customized. Observational studies may have none.',
+            'Your experimental groups (e.g. control, treatment), such as CTL vs. OPP. Set once, per measurement, on that measurement’s Samples & design; “copy to measurements that have none” reuses them elsewhere without overwriting a measurement you have already customized. A study that compares needs at least two conditions in each measurement (group levels times factor levels). A study with no comparison may have none.',
+          ],
+          [
+            'Statuses',
+            'Each measurement has three. Definition (Draft, Deferred, Defined): does it have a name and a ' +
+              'readout. Plan (Plan open, Needs a decision, Plan decided): are the decisions the app tracks ' +
+              'made (two conditions when comparing, biological replicates, modality); it does not judge ' +
+              'whether the design is adequate. File checks (Not checked, Blocked, Needs review, Checks ' +
+              'pass): filename and export checks; they do not check scientific validity. An acquisition date or sample ID that can be assigned later does ' +
+              'not hold them at “Needs review”.',
           ],
           [
             'Readout',
@@ -321,7 +334,9 @@ export const guideStep = {
             'The app proposes readout-specific controls, plus stain and label controls for ' +
               'fluorescence measurements, with a reason for each — rules propose, you dispose. ' +
               'An empty controls list is never shown as silence, so “no controls needed” is never ' +
-              'assumed for you.',
+              'assumed for you. For fluorescence, the “Antibody labelling” question in Acquisition ' +
+              'decides the antibody controls; a secondary-only control is suggested for indirect labelling ' +
+              'only. Your own list (“Controls you plan to run”) is shown under “Planned by you”.',
           ],
           [
             'Provenance',
@@ -350,15 +365,19 @@ export const guideStep = {
             'acquisition settings, channels (for fluorescence), controls with their reasons, and two ' +
             'worked filename examples.',
           'A bench schedule (.ics, Data plan) built from your own timing answers — imports into ' +
-            'Google Calendar, Outlook, or Apple Calendar with no login.',
+            'Google Calendar, Outlook, or Apple Calendar with no login. Mounting and acquisition times are ' +
+            'multiplied by the number of samples; it starts on your saved date (tomorrow if there is none ' +
+            'or it has passed) and fills 09:00–17:00 days, weekends included.',
           'A copy-paste prompt for your own LLM (Review) — the study as JSON, ground rules that keep ' +
             'the model from inventing a domain fact, and the decisions Micronaut can tell you have ' +
             'not been made yet, so the model reviews your real gaps. It is one-way: read the reply ' +
             'and act on it yourself.',
-          'Research brief review finds exact supported text in your description — marker names, ' +
-            'replicate counts, magnification, unambiguous dates — and quotes the text it matched. ' +
-            'Everything else stays narrative, and nothing becomes a structured field until you ' +
-            'explicitly accept it.',
+          'Research brief “Scan description” looks for dates (written YYYY-MM-DD), magnifications, ' +
+            'replicate counts and known labels such as marker names, and quotes the text it matched. ' +
+            'A replicate count is read only when the wording says these are independent units ' +
+            '(“3 mice per group”, “4 biological replicates”) or technical repeats. Anything that ' +
+            'could mean two things is listed for you to decide. Everything else stays narrative, ' +
+            'and nothing becomes a structured field until you accept it.',
         ]);
       })
     );

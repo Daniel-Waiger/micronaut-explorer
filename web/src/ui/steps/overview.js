@@ -18,7 +18,7 @@
 // rule keys on a per-assay fact already shown on Describe/Design/Naming;
 // this step summarizes, it does not re-surface guidance a second time.
 
-import { buildStudyDocument } from '../../engine/studydoc.js';
+import { buildStudyDocument, COMPARISON_MODE_LABELS } from '../../engine/studydoc.js';
 import { renderMarkdown } from '../../engine/render/markdown.js';
 import { renderCsv } from '../../engine/render/csv.js';
 import { renderJson } from '../../engine/render/json.js';
@@ -168,7 +168,7 @@ function reviewMapValue(value, fallback = 'Not decided') {
 }
 
 function reviewComparisonSummary(comparison) {
-  if (comparison?.mode === 'observational') return 'Observational study';
+  if (comparison?.mode === 'observational') return COMPARISON_MODE_LABELS.observational;
   if (comparison?.mode === 'groups') {
     const groups = Array.isArray(comparison.groups) ? comparison.groups.filter(Boolean) : [];
     return groups.length > 0 ? `Groups: ${groups.join(', ')}` : 'Groups not decided';
@@ -320,6 +320,20 @@ function issueText(issue) {
   return `${readableField(issue.field)} — ${issue.message || 'Needs review.'}`;
 }
 
+function reviewReadyText(conformance, triage) {
+  const deferred = reportIssues(conformance).filter((issue) => issue.deferrable);
+  if (deferred.length === 0) {
+    const open = triage.counts.total;
+    return open > 0
+      ? `All export checks pass (${open} open decision${open === 1 ? '' : 's'} remain)`
+      : 'All export checks pass';
+  }
+  const labels = [...new Set(deferred.map((issue) => readableField(issue.field)))].join(', ');
+  const others = triage.groups.flatMap((group) => group.items).filter((item) => !item.deferrable).length;
+  const rest = others > 0 ? ` ${others} other open decision${others === 1 ? '' : 's'} remain.` : '';
+  return `All export checks pass. ${deferred.length} item(s) can be assigned later (${labels}); filenames show UNKNOWN for them until then.${rest}`;
+}
+
 function reportIssues(report) {
   const assayIssues = (report.assays || []).flatMap((assay, index) =>
     (assay.issues || []).map((issue) => ({
@@ -412,6 +426,13 @@ function renderControlsNode(parent, controls) {
     box.appendChild(note);
   }
 
+  if (controls.antibodyMessage) {
+    const note = document.createElement('p');
+    note.className = 'overview-controls-empty';
+    note.textContent = controls.antibodyMessage;
+    box.appendChild(note);
+  }
+
   const readoutLabel = document.createElement('div');
   readoutLabel.className = 'overview-controls-group-label';
   readoutLabel.textContent = 'Readout-specific';
@@ -434,6 +455,22 @@ function renderControlsNode(parent, controls) {
     empty.className = 'overview-controls-empty';
     empty.textContent = controls.readoutMessage;
     box.appendChild(empty);
+  }
+
+  if (controls.own && controls.own.length > 0) {
+    const ownLabel = document.createElement('div');
+    ownLabel.className = 'overview-controls-group-label';
+    ownLabel.textContent = 'Planned by you';
+    box.appendChild(ownLabel);
+
+    const list = document.createElement('ul');
+    list.className = 'overview-controls-list';
+    for (const text of controls.own) {
+      const li = document.createElement('li');
+      li.textContent = text;
+      list.appendChild(li);
+    }
+    box.appendChild(list);
   }
 
   parent.appendChild(box);
@@ -623,7 +660,8 @@ export function createOverviewStep(kb) {
       // and makes the report's single readiness value the only gate.
       function permitFinalExport() {
         const freshReport = checkConformance(store.get(), kb, NAMING_CONFIG, BASE_TEMPLATE);
-        const issues = reportIssues(freshReport);
+        // Deferrable items never put a study into review, so they are not listed as needing it.
+        const issues = reportIssues(freshReport).filter((issue) => !issue.deferrable);
         if (freshReport.readiness === 'blocked') {
           // R4-04: name the blocker, not just its count -- a toast a user
           // cannot act on reads as a dead end (lesson 37).
@@ -793,9 +831,7 @@ export function createOverviewStep(kb) {
       const verdict = document.createElement('div');
       verdict.className = `conformance-verdict conformance-${conformance.readiness}`;
       verdict.textContent = conformance.readiness === 'ready'
-        ? (triage.counts.total > 0
-            ? `All export checks pass (${triage.counts.total} open decision${triage.counts.total === 1 ? '' : 's'} remain)`
-            : 'All export checks pass')
+        ? reviewReadyText(conformance, triage)
         : conformance.readiness === 'blocked'
           ? `Blocked: ${conformance.counts.blocked} issue(s) need correction before final export.`
           : `Needs review: ${conformance.counts.needsReview} incomplete or provisional item(s) remain.`;

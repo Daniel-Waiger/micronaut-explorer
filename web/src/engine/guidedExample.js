@@ -4,6 +4,7 @@
 
 import { buildStudyDocument } from './studydoc.js';
 import { checkConformance } from './conformance.js';
+import { measurementStatusLabel } from './measurementStatus.js';
 
 const EMPTY_ASSAY = Object.freeze({
   id: '',
@@ -106,6 +107,14 @@ function factorSummary(factors) {
   return readable.length > 0 ? readable.join('; ') : 'no additional factors';
 }
 
+// The study-level check result in the words the status chips use, never the
+// stored value ('needs-review').
+function guidedFileCheckWords(readiness) {
+  const status = readiness === 'ready' ? 'passes' : readiness;
+  const known = status === 'blocked' || status === 'needs-review' || status === 'passes';
+  return measurementStatusLabel('conformance', known ? status : 'not-checked').toLowerCase();
+}
+
 function templateFor(stepId, facts) {
   const assayLabel = text(facts.assay.label, 'the active measurement');
   switch (stepId) {
@@ -136,7 +145,7 @@ function templateFor(stepId, facts) {
         why: 'A shared registry view keeps every measurement plan and filename aligned without one measurement silently overwriting another.',
         when: 'Use it when adding or naming measurements, or when the study’s comparison structure changes.',
         how: 'State the research question, then name each measurement and copy groups to the others only when they apply.',
-        tryThis: 'Read the question, then check that each measurement’s groups match your planned comparison or observational study.',
+        tryThis: 'Read the question, then check that each measurement’s groups match your planned comparison, or that there are none if the study makes no comparison.',
         exampleSummary: `${text(facts.study.researchQuestion, 'No research question is recorded yet.')} Groups in use: ${list(facts.groupsInUse, 'none yet')}.`,
       };
     // One case, because Samples & design, Acquisition and Data plan are one
@@ -159,13 +168,13 @@ function templateFor(stepId, facts) {
       };
     case 'overview':
       return {
-        outcome: 'Review the whole study’s current readiness before handoff or acquisition.',
-        what: 'Review brings the study map, document, and conformance result together in one review surface.',
-        why: 'A single readiness result makes outstanding issues visible without silently redefining them.',
-        when: 'Use it before exporting, sharing, or treating the plan as ready to run.',
-        how: 'Read the readiness result, then follow each issue back to the step that owns its source field. Use the project-backup button in this focused walkthrough panel when you want a durable copy of the whole study.',
-        tryThis: 'Review the readiness state, decide which listed issue should be resolved first, then download a project backup if you want to keep this version.',
-        exampleSummary: `This study is ${text(facts.conformance.readiness, 'not assessed')} with ${plural(facts.conformance.issueCount, 'reported issue')}.`,
+        outcome: 'Review the whole study’s open items before handoff or acquisition.',
+        what: 'Review brings the study map, document, and file checks together in one place.',
+        why: 'One list of file-check results keeps outstanding issues visible without silently redefining them.',
+        when: 'Use it before exporting or sharing.',
+        how: 'Read the file-check result (filename and export checks, not a test of scientific validity), then follow each issue back to the step that owns its source field. Use the project-backup button in this focused walkthrough panel when you want a durable copy of the whole study.',
+        tryThis: 'Review the file-check result, decide which listed issue should be resolved first, then download a project backup if you want to keep this version.',
+        exampleSummary: `File checks for this study: ${guidedFileCheckWords(facts.conformance.readiness)}, with ${plural(facts.conformance.issueCount, 'reported issue')}.`,
       };
     default:
       return {

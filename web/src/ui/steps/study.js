@@ -34,6 +34,8 @@ import {
   MEASUREMENT_STATUS_TONES,
   measurementStatus,
   measurementStatusLabel,
+  measurementStatusScopedLabel,
+  MEASUREMENT_STATUS_HINTS,
 } from '../../engine/measurementStatus.js';
 import { BASE_TEMPLATE, NAMING_CONFIG, namingConfigForView } from '../../engine/namingConfig.js';
 
@@ -435,6 +437,9 @@ export const studyStep = {
         headlineBadge.dataset.status = status.headline.status;
         headlineBadge.dataset.tone = status.tone;
         headlineBadge.textContent = measurementStatusLabel(status.headline.scope, status.headline.status);
+        const headlineScoped = measurementStatusScopedLabel(status.headline.scope, status.headline.status);
+        headlineBadge.title = headlineScoped;
+        headlineBadge.setAttribute('aria-label', headlineScoped);
         badgeGroup.appendChild(headlineBadge);
 
         for (const scope of MEASUREMENT_STATUS_SCOPES) {
@@ -445,7 +450,8 @@ export const studyStep = {
           chip.dataset.scope = scope;
           chip.dataset.status = scopedStatus;
           chip.dataset.tone = (MEASUREMENT_STATUS_TONES[scope] && MEASUREMENT_STATUS_TONES[scope][scopedStatus]) || 'neutral';
-          chip.textContent = measurementStatusLabel(scope, scopedStatus);
+          chip.textContent = measurementStatusScopedLabel(scope, scopedStatus);
+          chip.title = MEASUREMENT_STATUS_HINTS[scope] || '';
           badgeGroup.appendChild(chip);
         }
         row.appendChild(statusCell);

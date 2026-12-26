@@ -48,7 +48,7 @@ test('node captions and values carry the real content', () => {
   assert.equal(readoutNode.value, 'Bacterial viability');
   assert.equal(designNode.caption, 'Samples & design');
   assert.match(designNode.value, /group/);
-  assert.equal(controlsNode.value, '3 control(s)'); // 1 panel + 2 readout
+  assert.equal(controlsNode.value, '3 suggested'); // 1 panel + 2 readout
   assert.equal(filesNode.value, '4 planned');
 });
 

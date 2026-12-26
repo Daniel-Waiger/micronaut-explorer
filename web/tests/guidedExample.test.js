@@ -53,7 +53,10 @@ test('all five contexts use the real default-study document and conformance proj
   assert.match(measurementSummary, new RegExp(String(expectedDocument.assays[0].design.conditionCount)));
   assert.match(measurementSummary, new RegExp(expectedDocument.assays[0].modality));
   assert.match(measurementSummary, new RegExp(expectedDocument.assays[0].filenames[0].filename.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
-  assert.match(byStep(content, 'overview').exampleSummary, new RegExp(expectedConformance.readiness));
+  assert.equal(expectedConformance.readiness, 'needs-review');
+  assert.match(byStep(content, 'overview').exampleSummary, /needs review/);
+  assert.doesNotMatch(byStep(content, 'overview').exampleSummary, /needs-review/);
+  assert.doesNotMatch(JSON.stringify(content.steps.map((step) => [step.outcome, step.what, step.why, step.when, step.how, step.tryThis])), /ready to (run|acquire)|readiness/i);
   assert.match(byStep(content, 'study').exampleSummary, /Groups in use: CTL, OPP/);
   assert.match(byStep(content, 'measurement').exampleSummary, /groups CTL, OPP/);
   assert.doesNotMatch(JSON.stringify(content.steps), /\barms?\b/i);

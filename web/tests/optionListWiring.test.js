@@ -150,19 +150,15 @@ const labelOf = (kb, id) => loadQuestions(kb.questions).questions.find((q) => q.
 test('the panel offers grouped lists, remembers a custom item, and clears it again', () => withStub(() => {
   const { store, cell, kb } = mountPanel('confocal');
   const objective = () => cell(labelOf(kb, 'objective'));
-  let select = objective().querySelectorAll('select')[0];
-  select.value = '__other__';
-  select.dispatch('change');
-  objective().querySelectorAll('input')[0].value = '63x/1.4 oil';
+  const boxes = () => objective().querySelectorAll('input').filter((i) => i.type === 'checkbox');
+  objective().querySelectorAll('.multi-add-input')[0].value = '63x/1.4 oil';
   objective().querySelectorAll('.field-commit')[0].click();
-  assert.equal(store.get().assays[0].acquisition.objective, '63x/1.4 oil');
+  assert.deepEqual(store.get().assays[0].acquisition.objective, ['63x/1.4 oil']);
   assert.deepEqual(store.get().customOptions.objective, ['63x/1.4 oil']);
-  select = objective().querySelectorAll('select')[0];
-  assert.ok(select.querySelectorAll('optgroup').some((g) => g.label === 'Your items'));
-  select.value = '';
-  select.dispatch('change');
+  assert.ok(objective().querySelectorAll('.multi-group-label').some((g) => g.textContent === 'Your items'));
+  for (const box of boxes()) box.checked = false;
   objective().querySelectorAll('.field-commit')[0].click();
-  assert.equal(store.get().assays[0].acquisition.objective, '');
+  assert.deepEqual(store.get().assays[0].acquisition.objective, []);
   assert.equal(store.get().provenance.slots[`assay:${store.get().assays[0].id}.acquisition.objective`].tag, 'default');
   assert.equal(objective().querySelectorAll('.field-confirmation-state')[0].textContent, 'Unconfirmed');
 }));
@@ -226,25 +222,21 @@ test('committing one field keeps the uncommitted edits in its siblings (lesson 4
   const ticked = boxes()[0].value;
   lights().querySelectorAll('.multi-add-input')[0].value = 'pending line';
   const objective = cell(labelOf(kb, 'objective'));
-  objective.querySelectorAll('select')[0].value = '10x';
-  if (!objective.querySelectorAll('option').some((o) => o.value === '10x')) {
-    objective.querySelectorAll('select')[0].value = objective.querySelectorAll('option')[1].value;
-  }
+  objective.querySelectorAll('input').find((i) => i.value === '10x').checked = true;
   objective.querySelectorAll('.field-commit')[0].click();
-  assert.ok(store.get().assays[0].acquisition.objective);
+  assert.deepEqual(store.get().assays[0].acquisition.objective, ['10x']);
   assert.equal(instrument().value, 'half typed');
   assert.equal(boxes().find((b) => b.value === ticked).checked, true);
   assert.equal(lights().querySelectorAll('.multi-add-input')[0].value, 'pending line');
 }));
 
-test('a sibling refresh shows a stored custom value as Add your own, not a blank select', () => withStub(() => {
+test('a sibling refresh shows a stored custom value as an extra ticked box', () => withStub(() => {
   const { store, cell, step, kb } = mountPanel('confocal');
   const assayId = store.get().assays[0].id;
   store.setPath('assays[0].acquisition.objective', 'house lens', 'user', { slotKey: `assay:${assayId}.acquisition.objective` });
   step.refresh();
-  const objective = cell(labelOf(kb, 'objective'));
-  assert.equal(objective.querySelectorAll('select')[0].value, '__other__');
-  assert.equal(objective.querySelectorAll('input')[0].value, 'house lens');
+  const ticked = cell(labelOf(kb, 'objective')).querySelectorAll('input').filter((i) => i.type === 'checkbox' && i.checked);
+  assert.deepEqual(ticked.map((box) => box.value), ['house lens']);
 }));
 
 function mountDescribe(experiment = emptyExperiment()) {

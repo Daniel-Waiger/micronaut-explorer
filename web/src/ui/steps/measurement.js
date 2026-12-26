@@ -52,7 +52,8 @@ import { designStep } from './design.js';
 import { assayView } from '../../core/assay.js';
 import {
   measurementStatus,
-  measurementStatusLabel,
+  measurementStatusScopedLabel,
+  MEASUREMENT_STATUS_HINTS,
   MEASUREMENT_STATUS_SCOPES,
   MEASUREMENT_STATUS_TONES,
 } from '../../engine/measurementStatus.js';
@@ -81,7 +82,8 @@ function appendStatusBadge(parent, scope, status) {
   badge.dataset.scope = scope;
   badge.dataset.status = status;
   badge.dataset.tone = (MEASUREMENT_STATUS_TONES[scope] && MEASUREMENT_STATUS_TONES[scope][status]) || 'neutral';
-  badge.textContent = measurementStatusLabel(scope, status);
+  badge.textContent = measurementStatusScopedLabel(scope, status);
+  badge.title = MEASUREMENT_STATUS_HINTS[scope] || '';
   parent.appendChild(badge);
   return badge;
 }

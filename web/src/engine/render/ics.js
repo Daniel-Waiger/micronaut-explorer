@@ -15,6 +15,11 @@
 
 const CRLF = '\r\n';
 
+// A working day, local time. No event starts before the first hour or ends
+// after the second. Weekends are not skipped.
+export const WORKDAY_START_HOUR = 9;
+export const WORKDAY_END_HOUR = 17;
+
 function pad2(n) {
   return String(n).padStart(2, '0');
 }
@@ -67,96 +72,155 @@ function icsEvent(event, now) {
   return lines.join(CRLF);
 }
 
+function workdayAt(date, hour, dayOffset = 0) {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate() + dayOffset, hour, 0, 0, 0);
+}
+
+// The first moment at or after `date` that lies inside a working day.
+function nextWorkingMoment(date) {
+  const opens = workdayAt(date, WORKDAY_START_HOUR);
+  if (date < opens) return opens;
+  if (date >= workdayAt(date, WORKDAY_END_HOUR)) return workdayAt(date, WORKDAY_START_HOUR, 1);
+  return date;
+}
+
 /**
- * Build the sequential bench schedule for ONE assay from its timing answers
- * and its planned sample count, back to back starting at `startDate`.
+ * The day a schedule starts, at the start of the working day: the
+ * measurement's acquisition date ('YYYY-MM-DD') when it is a real calendar
+ * date that is today or later relative to `now`, otherwise tomorrow.
+ */
+export function scheduleStartDate(acquisitionDate, now = new Date()) {
+  const clock = now instanceof Date && !Number.isNaN(now.getTime()) ? now : new Date();
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(typeof acquisitionDate === 'string' ? acquisitionDate : '');
+  if (match) {
+    const [year, month, day] = match.slice(1).map(Number);
+    const planned = new Date(year, month - 1, day, WORKDAY_START_HOUR, 0, 0, 0);
+    // The round trip rejects dates such as 2026-02-31, which Date would roll over.
+    const real = planned.getFullYear() === year && planned.getMonth() === month - 1 && planned.getDate() === day;
+    if (real && planned >= workdayAt(clock, WORKDAY_START_HOUR)) return planned;
+  }
+  return workdayAt(clock, WORKDAY_START_HOUR, 1);
+}
+
+function formatScheduleDuration(minutes) {
+  const hours = Math.floor(minutes / 60);
+  const rest = Math.round((minutes - hours * 60) * 100) / 100;
+  if (hours === 0) return `${rest} min`;
+  return rest === 0 ? `${hours} h` : `${hours} h ${rest} min`;
+}
+
+// The one list both the calendar events and the on-page table are built from.
+// Mounting and acquisition are per-sample answers, multiplied by the number of
+// physical samples (at least 1); preparation and analysis are already totals.
+// A stage with no positive duration is left out: "not answered yet" and
+// "takes no time" are different facts.
+function scheduleStages(timing, sampleCount) {
+  const t = timing && typeof timing === 'object' ? timing : {};
+  const count = Number.isFinite(sampleCount) && sampleCount > 0 ? Math.max(1, Math.floor(sampleCount)) : 1;
+  const samples = `${count} sample${count === 1 ? '' : 's'}`;
+  const answered = (value) => typeof value === 'number' && Number.isFinite(value) && value > 0;
+  const total = (key, stage, minutes, description) => ({
+    key, stage, title: stage, perUnit: null, count: null, totalMinutes: minutes, description,
+  });
+  const perSample = (key, stage, minutes) => {
+    const totalMinutes = minutes * count;
+    return {
+      key,
+      stage,
+      title: `${stage} (${samples})`,
+      perUnit: answered(minutes) ? `${formatScheduleDuration(minutes)} per sample` : null,
+      count: samples,
+      totalMinutes,
+      description: answered(minutes)
+        ? `${formatScheduleDuration(minutes)} per sample x ${samples} = ${formatScheduleDuration(totalMinutes)}`
+        : '',
+    };
+  };
+  return [
+    total('fixation', 'Sample preparation', t.etaFixationMinutes, 'Bench prep -- sample preparation, before mounting.'),
+    perSample('mounting', 'Mounting', answered(t.etaMountingMinutes) ? t.etaMountingMinutes : null),
+    perSample('acquisition', 'Acquisition', answered(t.etaAcquisitionMinutes) ? t.etaAcquisitionMinutes : null),
+    total('analysis', 'Analysis', t.etaAnalysisMinutes, 'Analysis / processing.'),
+  ].filter((stage) => answered(stage.totalMinutes));
+}
+
+function resolveScheduleStart({ startDate, acquisitionDate, now }) {
+  return startDate instanceof Date && !Number.isNaN(startDate.getTime())
+    ? startDate
+    : scheduleStartDate(acquisitionDate, now);
+}
+
+/**
+ * What the schedule contains, without building its events: one row per
+ * answered stage (`stage`, `perUnit`, `count`, `totalMinutes`, with null for a
+ * stage that is already a total), the start, and the number of working days
+ * the stages reach into. Takes the same arguments as buildIcsSchedule.
+ */
+export function scheduleSummary({ timing, sampleCount, startDate, acquisitionDate, now = new Date() } = {}) {
+  const rows = scheduleStages(timing, sampleCount).map(({ key, stage, perUnit, count, totalMinutes }) => ({
+    key, stage, perUnit, count, totalMinutes, total: formatScheduleDuration(totalMinutes),
+  }));
+  const start = nextWorkingMoment(resolveScheduleStart({ startDate, acquisitionDate, now }));
+  const totalMinutes = rows.reduce((sum, row) => sum + row.totalMinutes, 0);
+  const usedOnFirstDay = (start - workdayAt(start, WORKDAY_START_HOUR)) / 60000;
+  const workingDays = totalMinutes > 0
+    ? Math.ceil((usedOnFirstDay + totalMinutes) / ((WORKDAY_END_HOUR - WORKDAY_START_HOUR) * 60))
+    : 0;
+  return { rows, start, totalMinutes, workingDays };
+}
+
+/**
+ * Build the bench schedule for ONE measurement from its timing answers
+ * (core/assay.js's `timing` shape) and its planned number of physical samples.
  *
- * `timing` is the assay's `timing` object (core/assay.js's emptyAssay
- * shape: etaFixationMinutes/etaMountingMinutes/etaAcquisitionMinutes/
- * etaAnalysisMinutes, each a number of minutes or null). A stage whose ETA
- * was never answered (null/not-a-number/<= 0) is OMITTED from the result,
- * never rendered as a zero-minute event -- "not answered yet" and "takes no
- * time" are different facts and must not collapse into the same output.
+ * Stages follow one another inside working days. A stage that does not fit in
+ * what is left of a day continues at the start of the next one, as separate
+ * events titled '(part i of k)'. The start is `startDate` when given, else
+ * scheduleStartDate(acquisitionDate, now).
  *
- * Mounting and acquisition are PER-SAMPLE ETAs (the question bank's own
- * wording), but they do NOT scale by the same count. Mounting is a physical-
- * slide operation: it happens once per physical SAMPLE, so it is multiplied
- * by `sampleCount`. Acquisition is a repeat MEASUREMENT of that same mounted
- * sample -- a technical replicate, by definition, re-acquires without
- * re-mounting (web/kb/questions.json's technicalReplicates question) -- so it
- * is multiplied by `acquisitionRunCount`, which defaults to `sampleCount` when
- * the caller doesn't distinguish the two (every existing caller/test). Each
- * total becomes one combined block -- a calendar app gains nothing from 40
- * separate 10-minute mounting events where "about 6.5 hours of mounting" says
- * the same thing more usefully. Both counts are independently clamped to at
- * least 1 so a design with zero planned conditions (an unanswered/broken
- * design, per engine/plan.js) still produces one worked block instead of a
- * schedule that silently vanishes.
+ * UIDs: the first part is `micronaut-<stage>-<id>@planner`, later parts add
+ * `-part<i>`. <id> is `scheduleId` when given, so that a regenerated file
+ * keeps the same UIDs after a duration or date change; without it, the
+ * stage's start time.
  *
- * Pure, deterministic: returns `{uid, summary, description, start, minutes}`
- * objects, not iCalendar text -- renderIcs (below) is the one place that
- * text format is produced, so a future second consumer (the deferred Google
- * Calendar sync) can build its own events from the exact same list.
+ * Pure for a given `now`. Returns `{uid, summary, description, start,
+ * minutes}` objects; renderIcs (below) is the one place that turns them into
+ * iCalendar text.
  */
 export function buildIcsSchedule({
   assayLabel,
   timing,
   sampleCount,
-  acquisitionRunCount = sampleCount,
   startDate,
+  acquisitionDate,
+  now = new Date(),
+  scheduleId,
 }) {
-  const t = timing && typeof timing === 'object' ? timing : {};
-  const clampCount = (value) => (Number.isFinite(value) && value > 0 ? Math.floor(value) : 1);
-  const count = clampCount(sampleCount);
-  const runCount = clampCount(acquisitionRunCount);
   const label = typeof assayLabel === 'string' && assayLabel.trim() ? assayLabel.trim() : 'This assay';
-  const start = startDate instanceof Date && !Number.isNaN(startDate.getTime()) ? startDate : new Date();
+  const id = typeof scheduleId === 'string' ? scheduleId.replace(/[^A-Za-z0-9_-]/g, '') : '';
 
-  const scaledMinutes = (minutesPerUnit, units) =>
-    typeof minutesPerUnit === 'number' && Number.isFinite(minutesPerUnit) && minutesPerUnit > 0
-      ? minutesPerUnit * units
-      : null;
-
-  const stagesInOrder = [
-    {
-      key: 'fixation',
-      minutes: typeof t.etaFixationMinutes === 'number' ? t.etaFixationMinutes : null,
-      summary: `${label}: Sample preparation`,
-      description: 'Bench prep -- sample preparation, before mounting.',
-    },
-    {
-      key: 'mounting',
-      minutes: scaledMinutes(t.etaMountingMinutes, count),
-      summary: `${label}: Mounting (${count} sample${count === 1 ? '' : 's'})`,
-      description: `Mounting, ${t.etaMountingMinutes} min/sample × ${count} sample(s).`,
-    },
-    {
-      key: 'acquisition',
-      minutes: scaledMinutes(t.etaAcquisitionMinutes, runCount),
-      summary: `${label}: Acquisition (${runCount} run${runCount === 1 ? '' : 's'})`,
-      description: `Acquisition, ${t.etaAcquisitionMinutes} min/run × ${runCount} run(s).`,
-    },
-    {
-      key: 'analysis',
-      minutes: typeof t.etaAnalysisMinutes === 'number' ? t.etaAnalysisMinutes : null,
-      summary: `${label}: Analysis`,
-      description: 'Analysis / processing.',
-    },
-  ];
-
-  let cursor = start.getTime();
+  let cursor = resolveScheduleStart({ startDate, acquisitionDate, now });
   const events = [];
-  for (const stage of stagesInOrder) {
-    if (typeof stage.minutes !== 'number' || !Number.isFinite(stage.minutes) || stage.minutes <= 0) continue;
-    const eventStart = new Date(cursor);
-    events.push({
-      uid: `micronaut-${stage.key}-${cursor}@planner`,
-      summary: stage.summary,
-      description: stage.description,
-      start: eventStart,
-      minutes: stage.minutes,
+  for (const stage of scheduleStages(timing, sampleCount)) {
+    let remaining = Math.round(stage.totalMinutes * 60000);
+    const parts = [];
+    while (remaining > 0) {
+      const start = nextWorkingMoment(cursor);
+      const length = Math.min(remaining, workdayAt(start, WORKDAY_END_HOUR) - start);
+      parts.push({ start, minutes: length / 60000 });
+      remaining -= length;
+      cursor = new Date(start.getTime() + length);
+    }
+    parts.forEach((part, index) => {
+      const base = `micronaut-${stage.key}-${id || parts[0].start.getTime()}`;
+      events.push({
+        uid: `${base}${index === 0 ? '' : `-part${index + 1}`}@planner`,
+        summary: `${label}: ${stage.title}${parts.length > 1 ? ` (part ${index + 1} of ${parts.length})` : ''}`,
+        description: stage.description,
+        start: part.start,
+        minutes: part.minutes,
+      });
     });
-    cursor += stage.minutes * 60000;
   }
   return events;
 }

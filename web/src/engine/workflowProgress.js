@@ -7,7 +7,7 @@
 import { assayView } from '../core/assay.js';
 import { conditionIssues, designReplicatesNotApplicable } from './conditions.js';
 import { decisionTriage } from './decisionTriage.js';
-import { buildExperimentMap } from './experimentMap.js';
+import { buildExperimentMap, designConditionCount } from './experimentMap.js';
 import { phaseQuestions } from './interview.js';
 import { measurementStatus } from './measurementStatus.js';
 
@@ -92,8 +92,10 @@ function phaseProgress(questions, experiment, phase) {
   return { state: 'not-started', confirmed: 0, total };
 }
 
-function designProgress(design) {
+function designProgress(design, report) {
   const issues = conditionIssues(design || {});
+  // Filename collisions reach here only through the conformance report.
+  const reported = ((report && report.issues) || []).filter((issue) => issue.section === 'design');
   const groups = design && design.groups && Array.isArray(design.groups.levels) ? design.groups.levels : [];
   const factors = design && Array.isArray(design.factors) ? design.factors : [];
   const hasPlan =
@@ -106,7 +108,8 @@ function designProgress(design) {
 
   // conditionIssues is the existing design validator. Any issue deserves a
   // visible review state; this module never recasts issue severities.
-  if (issues.length > 0) return { state: 'needs-attention', issueCount: issues.length };
+  const issueCount = Math.max(issues.length, reported.length);
+  if (issueCount > 0) return { state: 'needs-attention', issueCount };
   return { state: hasPlan ? 'complete' : 'not-started', issueCount: 0 };
 }
 
@@ -165,7 +168,12 @@ function studyProgress(experiment, conformance, assays) {
   // 'not-decided' default is deliberately left requiring groups, exactly as
   // before this gate existed.
   const comparisonMode = experiment && experiment.studyContext && experiment.studyContext.comparisonMode;
-  const groupsSatisfied = comparisonMode === 'observational' ? true : hasGroups;
+  // A study that compares groups needs a measurement with at least two
+  // conditions -- group levels or factor levels -- exactly as the plan
+  // decisions require (engine/experimentMap.js designConditionCount).
+  const hasComparison = assays.some((assay) => designConditionCount(assay && assay.design) >= 2);
+  const groupsSatisfied =
+    comparisonMode === 'observational' ? true : comparisonMode === 'groups' ? hasComparison : hasGroups;
   const allAssaysHaveContent = assays.length > 0 && assays.every(hasAssayContent);
   const crossAssayIssues = Array.isArray(conformance && conformance.crossAssayIssues)
     ? conformance.crossAssayIssues
@@ -181,9 +189,11 @@ function studyProgress(experiment, conformance, assays) {
 }
 
 function namingProgress(view, report) {
-  const relevantIssues = Array.isArray(report && report.issues)
+  const namingIssues = Array.isArray(report && report.issues)
     ? report.issues.filter((issue) => ['naming', 'incomplete', 'path'].includes(issue.section))
     : [];
+  // 'deferrable' is conformance's own mark: the fact can be assigned later.
+  const relevantIssues = namingIssues.filter((issue) => !issue.deferrable);
   if (relevantIssues.length > 0) {
     // The conformance report has already classified the issue. Its presence
     // is enough to route the user here without another severity/placeholder
@@ -191,8 +201,9 @@ function namingProgress(view, report) {
     return { state: 'needs-attention', issueCount: relevantIssues.length };
   }
   const fields = view && view.naming && view.naming.fields;
+  const onlyLaterLeft = namingIssues.length > 0;
   return {
-    state: fields && Object.values(fields).some(hasValue) ? 'complete' : 'not-started',
+    state: onlyLaterLeft || (fields && Object.values(fields).some(hasValue)) ? 'complete' : 'not-started',
     issueCount: 0,
   };
 }
@@ -244,7 +255,7 @@ export function deriveWorkflowProgress(experiment, conformance, questions = []) 
     const report = reportForAssay(conformance, assay && assay.id);
     const project = phaseProgress(questions, view, 'project');
     const microscopy = phaseProgress(questions, view, 'microscopy');
-    const design = designProgress(view.design);
+    const design = designProgress(view.design, report);
     const naming = namingProgress(view, report);
     const overview = { state: readinessState(report && report.readiness), readiness: report && report.readiness };
 
@@ -278,6 +289,10 @@ export function deriveWorkflowProgress(experiment, conformance, questions = []) 
     { ...PRIMARY_WORKFLOW[3], state: aggregate(byStep('measurement')) },
     { ...PRIMARY_WORKFLOW[4], state: readinessState(conformance && conformance.readiness), readiness: conformance && conformance.readiness },
   ];
+  // A written brief is work started, whether or not any question is answered.
+  if (primary[1].state === 'not-started' && hasValue(exp.narrative && exp.narrative.text)) {
+    primary[1].state = 'in-progress';
+  }
   const complete = primary.filter((step) => step.state === 'complete').length;
 
   return {
