@@ -4,6 +4,7 @@
 import { groupSeedLevels, removeAssay, seedAssayGroups } from '../core/assay.js';
 import { shortId } from '../core/ids.js';
 import { MAX_STUDY_ROWS } from '../engine/plan.js';
+import { COMPARISON_MODE_LABELS } from '../engine/studydoc.js';
 import { buildFeedbackReport } from '../core/feedbackReport.js';
 import { handoffFeedback } from './feedbackHandoff.js';
 import { createIcon } from './icons.js';
@@ -580,7 +581,7 @@ export function renderShell(root, store, router, options = {}) {
     const groups = Array.isArray(comparison.groups)
       ? comparison.groups.filter((group) => typeof group === 'string' && group.trim()).map((group) => group.trim())
       : [];
-    if (comparison.mode === 'observational') return 'Observational study';
+    if (comparison.mode === 'observational') return COMPARISON_MODE_LABELS.observational;
     if (comparison.mode === 'groups' && groups.length > 0) return groups.join(' vs ');
     return '';
   }

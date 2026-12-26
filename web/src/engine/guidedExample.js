@@ -145,7 +145,7 @@ function templateFor(stepId, facts) {
         why: 'A shared registry view keeps every measurement plan and filename aligned without one measurement silently overwriting another.',
         when: 'Use it when adding or naming measurements, or when the study’s comparison structure changes.',
         how: 'State the research question, then name each measurement and copy groups to the others only when they apply.',
-        tryThis: 'Read the question, then check that each measurement’s groups match your planned comparison or observational study.',
+        tryThis: 'Read the question, then check that each measurement’s groups match your planned comparison, or that there are none if the study makes no comparison.',
         exampleSummary: `${text(facts.study.researchQuestion, 'No research question is recorded yet.')} Groups in use: ${list(facts.groupsInUse, 'none yet')}.`,
       };
     // One case, because Samples & design, Acquisition and Data plan are one

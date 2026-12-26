@@ -298,7 +298,7 @@ export function createStudyMap({ store, router, getMap, optionLists, readouts, d
         label: 'Research question',
         value: studyMapText(map.question?.value),
         multiline: true,
-        placeholder: 'e.g. Does drought change tomato root growth?',
+        placeholder: 'e.g. Does the treatment change cell shape?',
         help: 'Examples: Does a drug treatment change cell shape? Does polishing change a surface texture seen by microscopy?',
         onInput: (value) => write('researchQuestion', value),
       });
@@ -310,7 +310,7 @@ export function createStudyMap({ store, router, getMap, optionLists, readouts, d
         id: 'study-map-system',
         label: 'System or material',
         value: studyMapText(map.system?.value),
-        placeholder: 'e.g. tomato seedlings in soil',
+        placeholder: 'e.g. HeLa cells, or a polymer film',
         help: 'Examples: cultured cells on coverslips, or polished metal samples imaged for surface texture.',
         onInput: (value) => write('studyContext.system', value),
       });
@@ -330,7 +330,7 @@ export function createStudyMap({ store, router, getMap, optionLists, readouts, d
           id: 'study-map-measurement-name',
           label: 'Measurement name',
           value: studyMapText(assay.label),
-          placeholder: 'e.g. Root architecture',
+          placeholder: 'e.g. Cell shape',
           help: 'Use a short name that will make sense in the map and measurement workspace.',
           onInput: (value) => {
             const address = scopeWrite(store.get(), 'label', assay.id);
@@ -341,7 +341,7 @@ export function createStudyMap({ store, router, getMap, optionLists, readouts, d
           id: 'study-map-measurement-observation',
           label: 'What will you measure or observe?',
           value: studyMapText(assay.readoutText) || studyMapText(assay.readout),
-          placeholder: 'e.g. root length and branching',
+          placeholder: 'e.g. cell area, or surface roughness',
           help: 'Examples: cell shape in fluorescence images; surface roughness measured from microscope images.',
         });
         bindReadoutInput(readout.control, assay.id);
@@ -359,7 +359,7 @@ export function createStudyMap({ store, router, getMap, optionLists, readouts, d
         id: 'study-map-experimental-unit',
         label: 'Independent experimental unit',
         value: studyMapText(map.experimentalUnit?.value),
-        placeholder: 'e.g. one independently grown plant',
+        placeholder: 'e.g. one culture dish, or one wafer',
         help: 'What is independently assigned or sampled: one animal, one culture dish, one coverslip, one wafer. A cell or a field of view is usually a repeat measurement of its unit, not a unit. Used to word the replicate counts on each measurement and shown in Review and exports.',
         onInput: (value) => write('studyContext.experimentalUnit', value),
       });
@@ -564,7 +564,7 @@ export function createStudyMap({ store, router, getMap, optionLists, readouts, d
       id: 'study-map-title',
       label: 'Study title',
       value,
-      placeholder: 'e.g. Drought effects on tomato roots',
+      placeholder: 'e.g. Treatment effect on cell shape',
       help: 'Shown in Utilities > Restore and used to name exported files.',
       onInput: (next) => write('meta.title', next, 'meta.title'),
     });
