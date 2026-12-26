@@ -185,6 +185,11 @@ const INDIRECT_ANTIBODY_ANSWERS = new Set(['Primary + labelled secondary antibod
 const ANTIBODY_UNSTATED_MESSAGE =
   'Antibody use is not stated, so antibody controls (secondary-only, isotype, specificity) are not listed. Answer “Antibody labelling” in the Acquisition section to see them.';
 
+// The other unanswered case: a label names a known antibody target, so the
+// controls ARE listed -- the note must not say they are not.
+const ANTIBODY_FROM_LABEL_MESSAGE =
+  'A label names an antibody target, so the antibody controls are listed. Answer “Antibody labelling” in the Acquisition section to say whether the labelling is direct or indirect.';
+
 /**
  * The antibody facts the control rules read. A channel set to an antibody
  * mode counts whatever the answer says; the free-text class rule
@@ -199,6 +204,7 @@ function antibodyFacts(answer, channels, freeTextAntibody) {
     hasIndirectAntibody:
       INDIRECT_ANTIBODY_ANSWERS.has(answer) || channels.some((c) => c.conjugation === 'antibody-indirect') || fromFreeTextOnly,
     antibodyUseStated: answer !== '' || channelAntibody,
+    antibodyFromLabelOnly: fromFreeTextOnly,
   };
 }
 
@@ -334,7 +340,9 @@ export function buildStudyDocument(experiment, kb, config, baseTemplate) {
       panelMessage: panelMessageFor(view),
       antibodyMessage:
         usesFluorescence && panelDerived.hasMarkersDeclared && !panelDerived.antibodyUseStated
-          ? ANTIBODY_UNSTATED_MESSAGE
+          ? panelDerived.antibodyFromLabelOnly
+            ? ANTIBODY_FROM_LABEL_MESSAGE
+            : ANTIBODY_UNSTATED_MESSAGE
           : null,
       own: normalizeOwnControls(view.controls && view.controls.own),
       readout: readoutControls,

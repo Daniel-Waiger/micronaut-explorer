@@ -873,3 +873,14 @@ test('the comparison labels and the Antibody labelling question', () => {
   assert.ok(!ids('AFM').includes('antibodyUse'));
   assert.equal(questions.find((q) => q.id === 'antibodyUse').blankLabel, 'Not stated');
 });
+
+test('when a label names an antibody target and the question is unanswered, the note does not contradict the list', () => {
+  // Found by the docs task: the antibody controls were listed AND the note
+  // said they "are not listed".
+  const { controls } = antibodyDoc({ markers: 'SOX2, DAPI' }).assays[0];
+  assert.deepEqual(antibodyIds(controls), ANTIBODY_IDS, 'the free-text class rule still lists them');
+  assert.doesNotMatch(controls.antibodyMessage, /are not listed/);
+  assert.match(controls.antibodyMessage, /names an antibody target/);
+  // Stating the answer removes the note either way.
+  assert.equal(antibodyDoc({ markers: 'SOX2, DAPI', answer: 'Directly conjugated antibodies' }).assays[0].controls.antibodyMessage, null);
+});
