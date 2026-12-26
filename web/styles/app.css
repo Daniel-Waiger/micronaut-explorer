@@ -495,6 +495,10 @@ button:focus-visible {
   gap: 6px;
 }
 
+.field-row[hidden] {
+  display: none;
+}
+
 .field-label {
   font-size: 12.5px;
   letter-spacing: 0.04em;
@@ -1548,6 +1552,57 @@ button:focus-visible {
 .condition-summary {
   flex: 1 1 260px;
   font-size: 13.5px;
+}
+
+.unit-ids-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.unit-id-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.unit-id-condition {
+  flex: 1 1 200px;
+  min-width: 0;
+  font-size: 13.5px;
+  overflow-wrap: anywhere;
+}
+
+.unit-id-token {
+  flex: 0 0 3em;
+  font-family: var(--mono);
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.unit-id-input {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+
+.unit-ids-orphans {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.unit-ids-orphans[hidden] {
+  display: none;
+}
+
+.own-controls-input {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
 }
 
 .base-name-box {
@@ -5314,6 +5369,11 @@ td, th { border-color: var(--line); }
   min-width: 0;
   color: var(--ink);
   overflow-wrap: anywhere;
+}
+
+/* In the name builder's column rows the 240px basis above would be a height. */
+.naming-grid .field-readonly-value {
+  flex: 0 0 auto;
 }
 
 .measurement-header {

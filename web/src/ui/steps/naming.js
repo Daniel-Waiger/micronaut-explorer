@@ -184,6 +184,23 @@ export function createNamingStep(kb) {
     groupValue.title = 'Set on Samples & design for this measurement -- not editable here.';
     groupRow.appendChild(groupValue);
 
+    // A replicate count set on Samples & design numbers each file itself, so
+    // the matching box is swapped for a read-only line, like Group.
+    const replicateRows = {};
+    const DESIGN_REPLICATE_KEYS = { biorep: 'biologicalReplicates', techrep: 'technicalReplicates' };
+
+    function syncReplicateRows(design) {
+      for (const [key, { editable, readonly, value }] of Object.entries(replicateRows)) {
+        const count = design?.[DESIGN_REPLICATE_KEYS[key]];
+        const fromDesign = Number.isInteger(count) && count >= 1;
+        editable.hidden = fromDesign;
+        readonly.hidden = !fromDesign;
+        value.textContent = fromDesign
+          ? `Set by Samples & design (${count} replicate${count === 1 ? '' : 's'}); each file gets its own number.`
+          : '';
+      }
+    }
+
     for (const field of FIELD_DEFS) {
       if (field.key === 'sample') grid.appendChild(groupRow);
       const row = document.createElement('label');
@@ -197,7 +214,7 @@ export function createNamingStep(kb) {
       const input = document.createElement('input');
       input.type = field.type || 'text';
       input.className = 'field-input';
-      input.placeholder = field.placeholder;
+      if (field.placeholder) input.placeholder = field.placeholder;
       // Native browser tooltip, on top of (not instead of) the placeholder
       // example above -- shows on hover regardless of whether the field is
       // filled in yet.
@@ -244,6 +261,20 @@ export function createNamingStep(kb) {
         input.addEventListener('input', refreshDateHelp);
       }
       grid.appendChild(row);
+      if (DESIGN_REPLICATE_KEYS[field.key]) {
+        const readonly = document.createElement('div');
+        readonly.className = 'field-row naming-replicate-readonly';
+        const readonlyLabel = document.createElement('span');
+        readonlyLabel.className = 'field-label';
+        readonlyLabel.textContent = field.label;
+        readonly.appendChild(readonlyLabel);
+        const value = document.createElement('span');
+        value.className = 'field-readonly-value';
+        value.title = 'Set on Samples & design for this measurement -- not editable here.';
+        readonly.appendChild(value);
+        grid.appendChild(readonly);
+        replicateRows[field.key] = { editable: row, readonly, value };
+      }
     }
 
     // The planned-names table. With a design this is every file the
@@ -473,6 +504,7 @@ export function createNamingStep(kb) {
     function update() {
       renderScheduleSummary();
       const view = currentExperimentView();
+      syncReplicateRows(view.design);
       // What the filenames below are actually built from: the boxes plus the
       // read-time fills (modality, magnification) planFilenames applies.
       const usedFields = effectiveNamingFields(view);

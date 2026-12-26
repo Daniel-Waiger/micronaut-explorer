@@ -242,3 +242,53 @@ test('zero planned filenames takes the no-events branch and never downloads', ()
     dom.restore();
   }
 });
+
+function renderNaming(experiment) {
+  const dom = createDomStub();
+  dom.install();
+  const store = createStore(experiment);
+  const main = dom.document.createElement('div');
+  const handle = createNamingStep({ questions: [] }).render(main, store, { advisor: [], experience: 'expert' });
+  const box = (label) => {
+    const rows = main.querySelector('.naming-grid').children.filter((row) => row.children[0].textContent === label);
+    const editable = rows.find((row) => row.querySelector('input'));
+    const readonly = rows.find((row) => row.querySelector('.field-readonly-value'));
+    return { editable, readonly, text: readonly.querySelector('.field-readonly-value').textContent };
+  };
+  return { dom, store, main, handle, box };
+}
+
+test('a replicate count set by the design makes that replicate # box read-only, and clearing it restores the box', () => {
+  const experiment = experimentWithTechnicalReplicates();
+  experiment.assays[0].design.biologicalReplicates = 3;
+  experiment.assays[0].design.technicalReplicates = null;
+  const { dom, store, handle, box } = renderNaming(experiment);
+  try {
+    let bio = box('Biological replicate #');
+    assert.equal(bio.editable.hidden, true);
+    assert.equal(bio.readonly.hidden, false);
+    assert.equal(bio.text, 'Set by Samples & design (3 replicates); each file gets its own number.');
+    assert.equal(box('Technical replicate #').editable.hidden, false);
+    assert.equal(box('Technical replicate #').readonly.hidden, true);
+
+    store.setPath('assays[0].design.biologicalReplicates', null, 'user');
+    store.setPath('assays[0].design.technicalReplicates', 1, 'user');
+    handle.refresh();
+    bio = box('Biological replicate #');
+    assert.equal(bio.editable.hidden, false);
+    assert.equal(bio.readonly.hidden, true);
+    assert.equal(box('Technical replicate #').editable.hidden, true);
+    assert.equal(box('Technical replicate #').text, 'Set by Samples & design (1 replicate); each file gets its own number.');
+  } finally {
+    dom.restore();
+  }
+});
+
+test('a field with no example text gets no placeholder', () => {
+  const { dom, main } = renderNaming(experimentWithTechnicalReplicates());
+  try {
+    assert.equal(Object.hasOwn(findDateInput(main), 'placeholder'), false);
+  } finally {
+    dom.restore();
+  }
+});

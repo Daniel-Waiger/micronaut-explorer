@@ -20,7 +20,8 @@ import assert from 'node:assert/strict';
 import { studyStep } from '../src/ui/steps/study.js';
 import { designStep } from '../src/ui/steps/design.js';
 import { createStudyMap } from '../src/ui/studyMap.js';
-import { COMPARISON_MODE_LABELS } from '../src/engine/studydoc.js';
+import { COMPARISON_MODE_LABELS, buildStudyDocument } from '../src/engine/studydoc.js';
+import { renderMarkdown } from '../src/engine/render/markdown.js';
 import { createStore } from '../src/core/store.js';
 import { emptyExperiment, migrate } from '../src/core/schema.js';
 import { shortId } from '../src/core/ids.js';
@@ -699,6 +700,193 @@ test('the Study map comparison radios are labelled from COMPARISON_MODE_LABELS',
     const map = createStudyMap({ store: createStore(experiment), router: { navigate() {} } });
     const labels = map.element.querySelector('.study-map-comparison').querySelectorAll('label').map((l) => l.textContent.trim());
     assert.deepEqual(labels, Object.values(COMPARISON_MODE_LABELS));
+  } finally {
+    stub.restore();
+  }
+});
+
+// ------------------------------------------------ unit IDs and own controls on Samples & design
+function unitExperiment() {
+  const experiment = emptyExperiment();
+  experiment.assays[0].design.groups.levels = ['Vehicle', 'Drug'];
+  experiment.assays[0].design.biologicalReplicates = 2;
+  experiment.assays[0].naming.fields.sample = 'S1';
+  return experiment;
+}
+
+const unitInputsOf = (host) => host.querySelectorAll('input.unit-id-input');
+const storedUnitIds = (store) => store.get().assays[0].design.unitIds;
+const filenamesOf = (host) => host.querySelectorAll('.condition-filename').map((el) => el.textContent);
+function commitText(input, value, type = 'change') {
+  input.value = value;
+  input.dispatch(type);
+}
+
+test('the Unit IDs block lists one row per unit and an entered ID reaches that unit’s filename', () => {
+  const experiment = unitExperiment();
+  const stub = createDomStub();
+  stub.install();
+  try {
+    const store = createStore(experiment);
+    const host = document.createElement('div');
+    const changed = [];
+    designStep.render(host, store, { advisor: [], router: null, onSectionChanged: (id) => changed.push(id) });
+
+    assert.equal(host.querySelector('.unit-ids').hidden, false);
+    assert.deepEqual(
+      host.querySelectorAll('.unit-id-row').map((row) => [row.children[0].textContent, row.children[1].textContent]),
+      [['Vehicle', 'B01'], ['Vehicle', 'B02'], ['Drug', 'B01'], ['Drug', 'B02']]
+    );
+    const [first, second] = unitInputsOf(host);
+    assert.equal(first.getAttribute('aria-label'), 'ID for Vehicle B01');
+    assert.equal(first.placeholder, 'e.g. M12');
+
+    commitText(first, ' M12 ');
+    assert.deepEqual(storedUnitIds(store), { 'Vehicle#1': 'M12' });
+    assert.equal(store.get().provenance.slots[`assay:${store.get().activeAssayId}.design.unitIds`].tag, 'user');
+    assert.deepEqual(changed, ['design']);
+    const names = filenamesOf(host);
+    assert.match(names[0], /M12/);
+    assert.doesNotMatch(names[0], /S1/);
+    for (const name of names.slice(1)) assert.match(name, /S1/);
+    assert.equal(unitInputsOf(host)[1], second, 'committing must not rebuild the rows');
+
+    // blur after change writes nothing more.
+    first.dispatch('blur');
+    assert.equal(changed.length, 1);
+
+    commitText(first, '', 'blur');
+    assert.deepEqual(storedUnitIds(store), {});
+    assert.doesNotMatch(filenamesOf(host)[0], /M12/);
+  } finally {
+    stub.restore();
+  }
+});
+
+test('a unit ID being typed survives a sibling refresh', () => {
+  const { stub, store, host, handle } = renderDesignFor(unitExperiment());
+  try {
+    const [first, second] = unitInputsOf(host);
+    first.focus();
+    first.value = 'M1';
+    second.value = 'half';
+    store.setPath('assays[0].naming.fields.sample', 'S2', 'user');
+    handle.refresh();
+    assert.equal(unitInputsOf(host)[0], first);
+    assert.equal(first.value, 'M1');
+    assert.equal(second.value, 'half');
+  } finally {
+    stub.restore();
+  }
+});
+
+test('renaming a group reports the unused IDs and Remove them deletes only those', () => {
+  const experiment = unitExperiment();
+  experiment.assays[0].design.unitIds = { 'Vehicle#1': 'M1', 'Drug#1': 'M3' };
+  const { stub, store, host } = renderDesignFor(experiment);
+  try {
+    const orphans = host.querySelector('.unit-ids-orphans');
+    assert.equal(orphans.hidden, true);
+    assert.deepEqual(unitInputsOf(host).map((input) => input.value), ['M1', '', 'M3', '']);
+
+    const groupInput = host.querySelectorAll('input.factor-levels')[0];
+    commitText(groupInput, 'Sham', 'input');
+    assert.equal(orphans.hidden, false);
+    assert.equal(
+      orphans.children[0].textContent,
+      '1 saved ID(s) belong to conditions or replicates that no longer exist and are not used.'
+    );
+    orphans.querySelector('button').click();
+    assert.deepEqual(storedUnitIds(store), { 'Drug#1': 'M3' });
+    assert.equal(orphans.hidden, true);
+  } finally {
+    stub.restore();
+  }
+});
+
+test('an invalid replicate count hides unit IDs rather than offering to delete them', () => {
+  const experiment = unitExperiment();
+  experiment.assays[0].design.unitIds = { 'Vehicle#2': 'M2' };
+  const { stub, host } = renderDesignFor(experiment);
+  try {
+    typeCount(host, 0, '-5');
+    assert.equal(host.querySelector('.unit-ids').hidden, true);
+    assert.equal(host.querySelector('.unit-ids-orphans').hidden, true);
+  } finally {
+    stub.restore();
+  }
+});
+
+test('more than 200 units shows the cap sentence and no ID inputs', () => {
+  const experiment = unitExperiment();
+  experiment.assays[0].design.groups.levels = ['A', 'B', 'C', 'D', 'E'];
+  experiment.assays[0].design.biologicalReplicates = 50;
+  const { stub, host } = renderDesignFor(experiment);
+  try {
+    assert.equal(
+      host.querySelector('.unit-ids-cap').textContent,
+      'This design has 250 units; unit IDs can be entered for designs of up to 200.'
+    );
+    assert.equal(unitInputsOf(host).length, 0);
+    assert.equal(host.querySelector('.unit-ids').hidden, true);
+    typeCount(host, 0, '40');
+    assert.equal(unitInputsOf(host).length, 200);
+    assert.equal(host.querySelector('.unit-ids-cap').hidden, true);
+  } finally {
+    stub.restore();
+  }
+});
+
+test('the condition table says what a row is', () => {
+  const { stub, host } = renderDesignFor(unitExperiment());
+  try {
+    assert.ok(host.querySelectorAll('p').some((p) => p.textContent === 'Each row is one planned file (one image or acquisition).'));
+  } finally {
+    stub.restore();
+  }
+});
+
+test('planned controls are stored one per line and listed by the study document', () => {
+  const experiment = unitExperiment();
+  delete experiment.assays[0].controls.own; // a study saved before the field existed
+  const { stub, store, host } = renderDesignFor(experiment);
+  try {
+    const box = host.querySelector('.own-controls-input');
+    assert.equal(box.value, '');
+    box.dispatch('blur');
+    assert.equal(store.get().assays[0].controls.own, undefined, 'an untouched box writes nothing');
+
+    commitText(box, 'Vehicle only\n\n  No-primary ');
+    assert.deepEqual(store.get().assays[0].controls.own, ['Vehicle only', 'No-primary']);
+    assert.equal(box.value, 'Vehicle only\nNo-primary');
+    assert.equal(store.get().provenance.slots[`assay:${store.get().activeAssayId}.controls.own`].tag, 'user');
+
+    const study = buildStudyDocument(store.get(), realKb(), NAMING_CONFIG, BASE_TEMPLATE);
+    const markdown = renderMarkdown(study);
+    assert.match(markdown, /Planned by you:[\s\S]*Vehicle only[\s\S]*No-primary/);
+
+    commitText(box, Array.from({ length: 40 }, (_, i) => `${i} ${'x'.repeat(130)}`).join('\n'));
+    const own = store.get().assays[0].controls.own;
+    assert.equal(own.length, 30);
+    assert.equal(own[0].length, 120);
+  } finally {
+    stub.restore();
+  }
+});
+
+test('stored planned controls are shown one per line and follow a refresh only when untouched', () => {
+  const experiment = unitExperiment();
+  experiment.assays[0].controls.own = ['One', 'Two'];
+  const { stub, store, host, handle } = renderDesignFor(experiment);
+  try {
+    const box = host.querySelector('.own-controls-input');
+    assert.equal(box.value, 'One\nTwo');
+    store.setPath('assays[0].controls.own', ['Three'], 'user');
+    handle.refresh();
+    assert.equal(box.value, 'Three');
+    box.value = 'half typed';
+    handle.refresh();
+    assert.equal(box.value, 'half typed');
   } finally {
     stub.restore();
   }
