@@ -42,7 +42,7 @@ test('schedule events do not name a technique', () => {
   assert.deepEqual(events.map((e) => e.summary), [
     'A: Sample preparation',
     'A: Mounting (1 sample)',
-    'A: Acquisition (1 run)',
+    'A: Acquisition (1 sample)',
     'A: Analysis',
   ]);
   assert.doesNotMatch(events.map((e) => e.description).join(' '), /stain|fixation|image|microscop/i);
