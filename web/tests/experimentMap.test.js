@@ -414,3 +414,23 @@ test('the comparison-mode decision asks about groups or one condition', () => {
     'Say whether this study compares groups or describes one condition.'
   );
 });
+
+test('an item that can be assigned later is never the next decision', () => {
+  // Found in review: with every decision made and the export checks passing,
+  // the header still read "Next decision: … date is not answered yet".
+  const later = (field) => ({ field, section: 'incomplete', severity: 'warning', deferrable: true, message: `${field} is not answered yet` });
+  const study = {
+    researchQuestion: 'Q',
+    studyContext: { system: 'S', experimentalUnit: 'one dish', comparisonMode: 'observational' },
+    assays: [{ id: 'a1', label: 'M', readoutText: 'Size / shape', design: { biologicalReplicates: 3 }, acquisition: { modality: 'AFM' } }],
+    provenance: { slots: {}, skipped: [] },
+  };
+  const onlyLater = buildExperimentMap(study, { conformance: { assays: [{ id: 'a1', issues: [later('date'), later('sample')] }] } });
+  assert.equal(onlyLater.nextDecision, null);
+  assert.equal(onlyLater.decisions.length, 2, 'the two items are still listed');
+
+  const withOpen = buildExperimentMap(study, {
+    conformance: { assays: [{ id: 'a1', issues: [later('date'), { field: 'exptype', section: 'incomplete', severity: 'warning', message: 'exptype is not answered yet' }] }] },
+  });
+  assert.match(withOpen.nextDecision.reason || withOpen.nextDecision.label, /exptype/);
+});

@@ -214,14 +214,19 @@ function conformanceDecisions(input, knownIds) {
       entries.push({
         order: entries.length,
         tier,
-        value: conformanceDecision(
-          `conformance:${measurementId || 'study'}:${assayIndex}:${issueIndex}`,
-          tier,
-          measurementId ? 'Review measurement planner check' : 'Review planner check',
-          message,
-          classified.routeId,
-          measurementId
-        ),
+        value: {
+          ...conformanceDecision(
+            `conformance:${measurementId || 'study'}:${assayIndex}:${issueIndex}`,
+            tier,
+            measurementId ? 'Review measurement planner check' : 'Review planner check',
+            message,
+            classified.routeId,
+            measurementId
+          ),
+          // conformance.js's own mark: the fact can be assigned later (a date,
+          // a sample ID). Still listed, never offered as the next decision.
+          ...(item.deferrable === true ? { deferrable: true } : {}),
+        },
       });
     });
   });
@@ -435,7 +440,7 @@ export function buildExperimentMap(experiment, inputs = {}) {
     experimentalUnit,
     measurements,
     decisions,
-    nextDecision: decisions[0] || null,
+    nextDecision: decisions.find((entry) => entry.deferrable !== true) || null,
     orientation,
   };
 }
