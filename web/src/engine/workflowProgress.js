@@ -7,7 +7,7 @@
 import { assayView } from '../core/assay.js';
 import { conditionIssues, designReplicatesNotApplicable } from './conditions.js';
 import { decisionTriage } from './decisionTriage.js';
-import { buildExperimentMap } from './experimentMap.js';
+import { buildExperimentMap, designConditionCount } from './experimentMap.js';
 import { phaseQuestions } from './interview.js';
 import { measurementStatus } from './measurementStatus.js';
 
@@ -165,7 +165,12 @@ function studyProgress(experiment, conformance, assays) {
   // 'not-decided' default is deliberately left requiring groups, exactly as
   // before this gate existed.
   const comparisonMode = experiment && experiment.studyContext && experiment.studyContext.comparisonMode;
-  const groupsSatisfied = comparisonMode === 'observational' ? true : hasGroups;
+  // A study that compares groups needs a measurement with at least two
+  // conditions -- group levels or factor levels -- exactly as the plan
+  // decisions require (engine/experimentMap.js designConditionCount).
+  const hasComparison = assays.some((assay) => designConditionCount(assay && assay.design) >= 2);
+  const groupsSatisfied =
+    comparisonMode === 'observational' ? true : comparisonMode === 'groups' ? hasComparison : hasGroups;
   const allAssaysHaveContent = assays.length > 0 && assays.every(hasAssayContent);
   const crossAssayIssues = Array.isArray(conformance && conformance.crossAssayIssues)
     ? conformance.crossAssayIssues

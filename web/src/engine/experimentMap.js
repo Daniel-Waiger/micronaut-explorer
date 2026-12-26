@@ -70,13 +70,26 @@ function stateFor(value, slots, paths, skipped, skippedIds) {
   return experimentMapIsSkipped(skipped, skippedIds) ? 'provisional' : 'missing';
 }
 
+/**
+ * How many conditions a design compares: its group levels (1 when there are
+ * none) times each factor's number of levels (a factor with no levels counts
+ * as 1). Exported so engine/workflowProgress.js asks the SAME question the
+ * plan decisions do -- one rule for "is this a comparison yet".
+ */
+export function designConditionCount(rawDesign) {
+  const design = object(rawDesign);
+  const groupCount = levels(object(design.groups).levels).length;
+  const factorCounts = (Array.isArray(design.factors) ? design.factors : []).map(experimentMapFactorLevelCount);
+  return factorCounts.reduce((total, count) => total * (count || 1), groupCount || 1);
+}
+
 // In a study that compares groups, a measurement needs at least two
 // conditions: the group levels, crossed with every factor's levels.
 function experimentMapComparison(assay, slots, skipped) {
   const design = object(assay.design);
   const groupCount = levels(object(design.groups).levels).length;
   const factorCounts = (Array.isArray(design.factors) ? design.factors : []).map(experimentMapFactorLevelCount);
-  const conditionCount = factorCounts.reduce((total, count) => total * (count || 1), groupCount || 1);
+  const conditionCount = designConditionCount(design);
   const entered = groupCount > 0 || factorCounts.some((count) => count > 0);
   const paths = [];
   if (groupCount > 0) paths.push(`assay:${assay.id}.design.groups`);

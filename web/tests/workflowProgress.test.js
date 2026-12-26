@@ -400,3 +400,21 @@ test('a date and sample ID still to be assigned do not ask for a decision', () =
   assert.equal(primaryStep(result, 'overview').state, 'complete');
   assert.equal(result.assays[0].steps.naming.state, 'complete');
 });
+
+test('Measurements progress uses the same "two conditions" rule as the plan decisions', () => {
+  // Found in review: the map accepted a factors-only comparison and refused a
+  // single group, while this step still looked only at "any group level".
+  const factorsOnly = orient(emptyExperiment(), 'groups');
+  factorsOnly.assays[0].design.groups.levels = [];
+  factorsOnly.assays[0].design.factors = [{ name: 'dose', levels: ['low', 'high'] }];
+  assert.equal(primaryStep(progress(factorsOnly), 'study').state, 'complete');
+
+  const oneGroup = orient(emptyExperiment(), 'groups');
+  oneGroup.assays[0].design.groups.levels = ['control'];
+  oneGroup.assays[0].design.factors = [];
+  assert.equal(primaryStep(progress(oneGroup), 'study').state, 'in-progress');
+
+  const twoGroups = orient(emptyExperiment(), 'groups');
+  twoGroups.assays[0].design.groups.levels = ['control', 'treated'];
+  assert.equal(primaryStep(progress(twoGroups), 'study').state, 'complete');
+});
