@@ -14,8 +14,11 @@
 import {
   buildGroupLabel,
   buildSampleId,
+  conditionIdentityLabel,
+  conditionUnitKey,
   expandConditions,
   formatReplicateToken,
+  normalizeUnitIds,
 } from './conditions.js';
 import {
   finalizeFields,
@@ -80,6 +83,33 @@ export function effectiveNamingFields(experiment) {
   return fields;
 }
 
+// Two rows of one measurement with the same finished filename overwrite each
+// other. One issue per such filename, attached to every row that has it.
+// Rows typed identically are left to conditions.js's conditionIssues.
+function attachFilenameCollisions(entries) {
+  const byFilename = new Map();
+  for (const entry of entries) {
+    if (!entry.filename) continue;
+    if (!byFilename.has(entry.filename)) byFilename.set(entry.filename, []);
+    byFilename.get(entry.filename).push(entry);
+  }
+  const typed = ({ row }) => JSON.stringify([conditionIdentityLabel(row), row.bioRep, row.techRep]);
+  const label = ({ row }) => conditionIdentityLabel(row) || '(no condition)';
+  for (const [filename, sharing] of byFilename) {
+    const first = sharing[0];
+    const other = sharing.find((entry) => typed(entry) !== typed(first));
+    if (!other) continue;
+    const issue = {
+      field: 'factors',
+      severity: 'error',
+      section: 'design',
+      message: `Rows "${label(first)}" and "${label(other)}" would both be saved as ${filename}. Rename one so the filenames differ.`,
+    };
+    for (const entry of sharing) entry.issues.push(issue);
+  }
+  return entries;
+}
+
 /**
  * Expand an experiment into its full ordered list of planned filenames.
  *
@@ -95,7 +125,11 @@ export function effectiveNamingFields(experiment) {
  * anywhere (V4-N1). This is the one place group/factor levels ever reach
  * naming.js, so it is also the one place that can attach a named issue for
  * them; ui/steps/design.js renders `issues` per row and
- * engine/conformance.js folds them into the study report.
+ * engine/conformance.js folds them into the study report. `issues` also
+ * carries the row's filename collision, if any (marked section: 'design').
+ *
+ * A unit with an ID in design.unitIds uses it as its {sample} token; every
+ * other row uses the measurement's own sample ID.
  *
  * A design axis OVERRIDES the corresponding manually-typed naming field, but
  * only where the design actually has an opinion. That asymmetry is the whole
@@ -109,8 +143,9 @@ export function effectiveNamingFields(experiment) {
 export function planFilenames(experiment, config) {
   const design = (experiment && experiment.design) || {};
   const namingFields = effectiveNamingFields(experiment);
+  const unitIds = normalizeUnitIds(design.unitIds);
 
-  return expandConditions(design).map((row) => {
+  const entries = expandConditions(design).map((row) => {
     let groupLabel;
     try {
       groupLabel = design.idScheme
@@ -124,6 +159,9 @@ export function planFilenames(experiment, config) {
     }
 
     const raw = { ...namingFields };
+    const unitKey = conditionUnitKey(row);
+    const unitId = Object.hasOwn(unitIds, unitKey) ? unitIds[unitKey] : '';
+    if (unitId) raw.sample = unitId;
     if (groupLabel) raw.group = groupLabel;
     if (row.bioRep !== null && row.bioRep !== undefined) {
       raw.biorep = formatReplicateToken('B', row.bioRep);
@@ -151,6 +189,7 @@ export function planFilenames(experiment, config) {
     // its own field name (e.g. 'genotype', not 'group') so the rendered
     // issue can say which value is the problem.
     const lossFields = { ...namingFields };
+    if (unitId) lossFields.sample = unitId;
     const axisIssues = [];
     if (groupLabel) {
       delete lossFields.group;
@@ -182,6 +221,7 @@ export function planFilenames(experiment, config) {
       issues: [...sanitizationLossIssues(lossFields, config), ...axisIssues],
     };
   });
+  return attachFilenameCollisions(entries);
 }
 
 // A fat-fingered "Add assay" click cannot hang the browser building an

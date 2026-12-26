@@ -93,6 +93,66 @@ export function designReplicatesNotApplicable(design) {
   );
 }
 
+// UNITS. A unit is one independent replicate of one condition: (a row's
+// group/factor combination) x (its biological replicate number). Technical
+// replicates are repeat files of the same unit. design.unitIds maps a unit key
+// to the sample ID typed for that unit.
+const UNIT_ID_MAX_LENGTH = 60;
+const BLOCKED_UNIT_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+/** A row's condition as typed (before any sanitizing): 'Vehicle / WT'. '' when the design has no group or factor. */
+export function conditionIdentityLabel(row) {
+  return [row && row.group, ...Object.values((row && row.factorLevels) || {})]
+    .filter((value) => value !== null && value !== undefined)
+    .map(String)
+    .join(' / ');
+}
+
+/** The design.unitIds key of the unit a condition row belongs to: 'Vehicle / WT#1'. */
+export function conditionUnitKey(row) {
+  return `${conditionIdentityLabel(row)}#${(row && row.bioRep) ?? 1}`;
+}
+
+/** Read design.unitIds safely: trimmed, non-blank strings only, at most 60 characters each. */
+export function normalizeUnitIds(raw) {
+  const ids = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return ids;
+  for (const [key, value] of Object.entries(raw)) {
+    if (BLOCKED_UNIT_KEYS.has(key) || typeof value !== 'string') continue;
+    // Array.from so the cap never cuts a character in half.
+    const trimmed = Array.from(value.trim()).slice(0, UNIT_ID_MAX_LENGTH).join('').trim();
+    if (trimmed) ids[key] = trimmed;
+  }
+  return ids;
+}
+
+/**
+ * A design's units in row order, and how many stored IDs match none of them
+ * (a renamed group leaves its old keys behind; they are kept, not used).
+ *
+ * Returns {units: [{key, conditionLabel, bioRep, bioToken}], unmatchedCount}.
+ * With no biological replicate axis each condition is one unit: bioRep 1,
+ * bioToken '' (filenames show no token).
+ */
+export function listConditionUnits(design) {
+  const units = new Map();
+  for (const row of expandConditions(design)) {
+    const key = conditionUnitKey(row);
+    if (units.has(key)) continue;
+    units.set(key, {
+      key,
+      conditionLabel: conditionIdentityLabel(row),
+      bioRep: row.bioRep ?? 1,
+      bioToken: formatReplicateToken('B', row.bioRep),
+    });
+  }
+  const stored = Object.keys(normalizeUnitIds(design && design.unitIds));
+  return {
+    units: [...units.values()],
+    unmatchedCount: stored.filter((key) => !units.has(key)).length,
+  };
+}
+
 /**
  * Total row count a design would expand to, without building any rows.
  *
@@ -361,13 +421,12 @@ export function conditionIssues(design) {
     }
   }
 
-  // Filename-uniqueness gate: nothing in this engine checked this before.
-  // Within one design, the base name (date/modality/exptype/markers/
-  // magnification) and SAMPLE are constant across every row -- ONLY the group
-  // label + replicate tokens vary -- so checking that triple for collisions
-  // is sufficient to guarantee every row's filename is distinct.
+  // Rows typed identically (a level entered twice) are reported here, from the
+  // design alone. Rows that differ as typed but still end up with one filename
+  // (letter case, dropped characters, a scheme that omits a factor) can only
+  // be seen on the finished names: engine/plan.js's planFilenames checks those.
   if (total > 0 && total <= MAX_CONDITION_ROWS) {
-    const seenKeys = new Map();
+    const seenKeys = new Set();
     const flaggedKeys = new Set();
     for (const row of expandConditions(design)) {
       let label;
@@ -376,21 +435,18 @@ export function conditionIssues(design) {
       } catch {
         continue; // a bad scheme is already reported above; do not double-report here
       }
-      const key = [
-        label,
-        formatReplicateToken('B', row.bioRep),
-        formatReplicateToken('T', row.techRep),
-      ].join('|');
+      const key = JSON.stringify([conditionIdentityLabel(row), row.bioRep, row.techRep]);
       if (seenKeys.has(key) && !flaggedKeys.has(key)) {
+        const segment = `${label}${formatReplicateToken('B', row.bioRep)}${formatReplicateToken('T', row.techRep)}`;
         issues.push(
           makeConditionIssue(
             'factors',
-            `Multiple condition rows produce the identical name segment '${key.replace(/\|/g, '')}' -- they would overwrite each other.`
+            `Multiple condition rows produce the identical name segment '${segment}' -- they would overwrite each other.`
           )
         );
         flaggedKeys.add(key);
       }
-      seenKeys.set(key, row.id);
+      seenKeys.add(key);
     }
   }
 

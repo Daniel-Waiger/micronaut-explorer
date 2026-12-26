@@ -9,6 +9,13 @@
 // defect (a sample that was somehow both the control and the 50 mM group,
 // because groups were modeled as two factors and crossed against each other).
 
+import { planFilenames } from '../src/engine/plan.js';
+import { checkConformance } from '../src/engine/conformance.js';
+import { buildStudyDocument } from '../src/engine/studydoc.js';
+import { emptyExperiment } from '../src/core/schema.js';
+import { emptyAssay } from '../src/core/assay.js';
+import { BASE_TEMPLATE, NAMING_CONFIG, realKb } from './fixtures.js';
+import { conditionUnitKey, listConditionUnits, normalizeUnitIds } from '../src/engine/conditions.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -346,32 +353,36 @@ test('conditionIssues returns no issues for a well-formed design', () => {
 
 // --- Filename-uniqueness gate (new: nothing checked this before) ----------
 
+// Rows that differ as typed but share a finished filename are found on the
+// names themselves (engine/plan.js), not by conditionIssues.
+function filenameCollisions(design) {
+  const experiment = { design, naming: { fields: {} }, acquisition: {} };
+  const found = planFilenames(experiment, NAMING_CONFIG)
+    .flatMap((entry) => entry.issues)
+    .filter((issue) => issue.section === 'design');
+  return [...new Set(found.map((issue) => issue.message))];
+}
+
 test('the uniqueness gate fires when a custom scheme omits a factor that actually varies', () => {
   // A realistic authoring mistake: the scheme only encodes genotype, but
   // treatment also varies -- two distinct groups collapse to the same id.
-  const design = {
+  const messages = filenameCollisions({
     factors: [
       { name: 'genotype', levels: ['WT'] },
       { name: 'treatment', levels: ['veh', 'drug'] },
     ],
     idScheme: '{genotype}',
-  };
-  const issues = conditionIssues(design);
-  assert.ok(
-    issues.some((i) => i.severity === 'error' && /identical name segment/i.test(i.message)),
-    `expected a collision issue, got ${JSON.stringify(issues)}`
-  );
+  });
+  assert.equal(messages.length, 1, JSON.stringify(messages));
+  assert.match(messages[0], /^Rows "WT \/ veh" and "WT \/ drug" would both be saved as /);
 });
 
 test('the uniqueness gate fires when two distinct raw levels sanitize to the identical segment', () => {
   // 'AB' and 'A B' both collapse to 'AB' once buildGroupSegments strips
   // whitespace -- a real collision, not just a superficial string mismatch.
-  const design = { factors: [{ name: 'treatment', levels: ['AB', 'A B'] }] };
-  const issues = conditionIssues(design);
-  assert.ok(
-    issues.some((i) => i.severity === 'error' && /identical name segment/i.test(i.message)),
-    `expected a collision issue, got ${JSON.stringify(issues)}`
-  );
+  const messages = filenameCollisions({ factors: [{ name: 'treatment', levels: ['AB', 'A B'] }] });
+  assert.equal(messages.length, 1, JSON.stringify(messages));
+  assert.match(messages[0], /^Rows "AB" and "A B" would both be saved as /);
 });
 
 test('the uniqueness gate does not fire when replicates alone distinguish otherwise-identical rows', () => {
@@ -508,4 +519,125 @@ test('physicalSampleCount is total on malformed/absent design input, never throw
     physicalSampleCount({ factors: [], groups: { levels: [] }, technicalReplicates: 'bogus' }),
     1
   );
+});
+
+// --- Units and unit IDs ---------------------------------------------------
+
+const unitDesign = () => ({
+  groups: { levels: ['Vehicle', 'Drug'] },
+  factors: [{ name: 'genotype', levels: ['WT', 'KO'] }],
+  biologicalReplicates: 3,
+  technicalReplicates: 2,
+});
+
+test('listConditionUnits lists 2 groups x 2 levels x 3 biological as 12 units in row order', () => {
+  const { units, unmatchedCount } = listConditionUnits(unitDesign());
+  assert.equal(units.length, 12);
+  assert.equal(new Set(units.map((unit) => unit.key)).size, 12);
+  assert.deepEqual(units[0], { key: 'Vehicle / WT#1', conditionLabel: 'Vehicle / WT', bioRep: 1, bioToken: 'B01' });
+  assert.deepEqual(units.map((u) => u.key).slice(2, 5), ['Vehicle / WT#3', 'Vehicle / KO#1', 'Vehicle / KO#2']);
+  assert.equal(units[11].key, 'Drug / KO#3');
+  assert.equal(unmatchedCount, 0);
+  assert.equal(conditionUnitKey({ group: 'Vehicle', factorLevels: { genotype: 'WT' }, bioRep: 1 }), 'Vehicle / WT#1');
+});
+
+test('a design with no biological replicate axis has one unit per condition', () => {
+  const { units } = listConditionUnits({ groups: { levels: ['ctrl'] }, technicalReplicates: 3 });
+  assert.deepEqual(units, [{ key: 'ctrl#1', conditionLabel: 'ctrl', bioRep: 1, bioToken: '' }]);
+  assert.deepEqual(listConditionUnits({}).units, [{ key: '#1', conditionLabel: '', bioRep: 1, bioToken: '' }]);
+});
+
+test('a renamed group leaves its old unit IDs unmatched and counted', () => {
+  const design = { ...unitDesign(), unitIds: { 'Vehicle / WT#1': 'M1', 'Drug / KO#2': 'M2', 'Drug / KO#3': '  ' } };
+  assert.equal(listConditionUnits(design).unmatchedCount, 0);
+  design.groups = { levels: ['Vehicle', 'Compound'] };
+  assert.equal(listConditionUnits(design).unmatchedCount, 1);
+});
+
+test('normalizeUnitIds trims, caps, drops blanks, non-strings and hostile keys', () => {
+  const raw = JSON.parse(
+    '{"a#1":"  M1 ","b#1":"   ","c#1":7,"__proto__":{"polluted":"yes"},"constructor":"x","prototype":"y"}'
+  );
+  raw['d#1'] = 'x'.repeat(70);
+  const ids = normalizeUnitIds(raw);
+  assert.deepEqual(ids, { 'a#1': 'M1', 'd#1': 'x'.repeat(60) });
+  assert.equal(Object.getPrototypeOf(ids), Object.prototype);
+  assert.equal({}.polluted, undefined);
+  for (const bad of [undefined, null, 'text', 5, ['M1']]) assert.deepEqual(normalizeUnitIds(bad), {});
+});
+
+test('emptyAssay carries an empty unitIds object', () => {
+  assert.deepEqual(emptyAssay('x').design.unitIds, {});
+});
+
+function studyWith(design) {
+  const study = emptyExperiment();
+  study.assays[0].design = { ...study.assays[0].design, ...design };
+  return study;
+}
+
+function reportFor(design) {
+  return checkConformance(studyWith(design), realKb(), NAMING_CONFIG, BASE_TEMPLATE);
+}
+
+test('no sample placeholder once every unit has an ID; reported while one is missing', () => {
+  const design = { groups: { levels: ['ctrl', 'drug'] }, biologicalReplicates: 2 };
+  const all = Object.fromEntries(listConditionUnits(design).units.map((u, i) => [u.key, `M${i + 1}`]));
+  const sampleIssues = (unitIds) =>
+    reportFor({ ...design, unitIds }).assays[0].issues.filter((i) => i.section === 'incomplete' && i.field === 'sample');
+  assert.equal(sampleIssues(all).length, 0);
+  delete all['drug#2'];
+  assert.equal(sampleIssues(all).length, 1);
+  assert.equal(sampleIssues(all)[0].deferrable, true);
+  assert.equal(sampleIssues(undefined).length, 1);
+});
+
+const designIssues = (report) => report.assays[0].issues.filter((i) => i.section === 'design');
+
+test("groups 'ctrl' and 'CTRL' give one blocking error naming both rows and the filename", () => {
+  const design = { groups: { levels: ['ctrl', 'CTRL'] } };
+  const report = reportFor(design);
+  const found = designIssues(report);
+  assert.equal(found.length, 1, JSON.stringify(found));
+  // Date, modality and type are unanswered; markers and magnification are
+  // optional until a technique is chosen.
+  const filename = 'UNKNOWN_UNKNOWN_UNKNOWN_CTRL_UNKNOWN.tif';
+  assert.equal(found[0].severity, 'error');
+  assert.equal(
+    found[0].message,
+    `Rows "ctrl" and "CTRL" would both be saved as ${filename}. Rename one so the filenames differ.`
+  );
+  assert.equal(report.readiness, 'blocked');
+});
+
+test('a collision made only by sanitizing is caught; distinct names are not', () => {
+  const sanitized = designIssues(reportFor({ groups: { levels: ['a.b', 'ab'] } }));
+  assert.equal(sanitized.length, 1);
+  assert.match(sanitized[0].message, /^Rows "a\.b" and "ab" would both be saved as /);
+  assert.equal(designIssues(reportFor({ groups: { levels: ['ctrl', 'ctrl2'] } })).length, 0);
+});
+
+test('one collision issue per colliding filename', () => {
+  const report = reportFor({ groups: { levels: ['ctrl', 'CTRL'] }, biologicalReplicates: 2 });
+  assert.equal(designIssues(report).length, 2);
+});
+
+test('different unit IDs keep otherwise identical names apart', () => {
+  const report = reportFor({ groups: { levels: ['a.b', 'ab'] }, unitIds: { 'a.b#1': 'M1', 'ab#1': 'M2' } });
+  assert.equal(designIssues(report).length, 0);
+});
+
+test('a level typed twice keeps the one existing message', () => {
+  const found = designIssues(reportFor({ groups: { levels: ['CTL', 'CTL'] } }));
+  assert.equal(found.length, 1, JSON.stringify(found));
+  assert.match(found[0].message, /identical name segment 'CTL'/);
+});
+
+test('the study document and design progress show a filename collision', () => {
+  const study = studyWith({ groups: { levels: ['ctrl', 'CTRL'] } });
+  const conformance = checkConformance(study, realKb(), NAMING_CONFIG, BASE_TEMPLATE);
+  const doc = buildStudyDocument(study, realKb(), NAMING_CONFIG, BASE_TEMPLATE);
+  assert.match(doc.assays[0].design.issues[0].message, /would both be saved as/);
+  const report = conformance.assays[0];
+  assert.ok(report.issues.some((i) => i.section === 'design'));
 });

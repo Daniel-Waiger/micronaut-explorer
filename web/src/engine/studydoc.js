@@ -213,6 +213,13 @@ export function buildStudyDocument(experiment, kb, config, baseTemplate) {
     const conditions = expandConditions(design);
     const designIssues = conditionIssues(design);
     const filenamePlan = planFilenames(view, namingConfigForView(view, config));
+    // Filename collisions are only visible on the planned names (plan.js).
+    const collisions = new Map();
+    for (const entry of filenamePlan) {
+      for (const { field, message, severity, section } of entry.issues || []) {
+        if (section === 'design') collisions.set(message, { field, message, severity });
+      }
+    }
 
     const rState = readoutState(view.readoutText, readouts);
     // Resolve the canonical id from the TEXT `readoutState` just matched.
@@ -322,7 +329,7 @@ export function buildStudyDocument(experiment, kb, config, baseTemplate) {
         technicalReplicates: design.technicalReplicates ?? null,
         ...(designReplicatesNotApplicable(design) ? { replicatesNotApplicable: true } : {}),
         conditionCount: conditions.length,
-        issues: designIssues,
+        issues: [...designIssues, ...collisions.values()],
       },
       controls,
       stageNotes,

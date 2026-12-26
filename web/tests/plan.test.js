@@ -549,3 +549,21 @@ test('a design factor named like an exempt template field is still checked', () 
   const rows = planFilenames(decimalPlanExperiment(['1.5'], 'magnification'), planConfig());
   assert.deepEqual(rows[0].issues.map((i) => i.field), ['magnification']);
 });
+
+// --- Unit IDs (design.unitIds) -------------------------------------------
+
+const unitIdDesign = { groups: { levels: ['Vehicle', 'Drug'] }, biologicalReplicates: 2, technicalReplicates: 2 };
+
+test('a unit ID is the sample token of exactly that unit\'s rows', () => {
+  const design = { ...unitIdDesign, unitIds: { 'Vehicle#2': ' m 12 ', 'Drug#1': 'm-13', 'Gone#1': 'zz' } };
+  const planned = planFilenames(experimentWith({ design, fields: { sample: 'stock' } }), planConfig());
+  const sample = planned.map((entry) => entry.filename.match(/_(STOCK|M_12|M-13)_/)[1]);
+  assert.deepEqual(sample, ['STOCK', 'STOCK', 'M_12', 'M_12', 'M-13', 'M-13', 'STOCK', 'STOCK']);
+});
+
+test('a unit ID gets the same loss reporting as the measurement sample ID', () => {
+  const design = { ...unitIdDesign, unitIds: { 'Vehicle#1': '###', 'Drug#2': 'mouse\u03b1' } };
+  const planned = planFilenames(experimentWith({ design, fields: { sample: 'ok' } }), planConfig());
+  const sampleIssues = planned.map((entry) => entry.issues.filter((i) => i.field === 'sample').map((i) => i.severity));
+  assert.deepEqual(sampleIssues, [['error'], ['error'], [], [], [], [], ['warning'], ['warning']]);
+});

@@ -92,8 +92,10 @@ function phaseProgress(questions, experiment, phase) {
   return { state: 'not-started', confirmed: 0, total };
 }
 
-function designProgress(design) {
+function designProgress(design, report) {
   const issues = conditionIssues(design || {});
+  // Filename collisions reach here only through the conformance report.
+  const reported = ((report && report.issues) || []).filter((issue) => issue.section === 'design');
   const groups = design && design.groups && Array.isArray(design.groups.levels) ? design.groups.levels : [];
   const factors = design && Array.isArray(design.factors) ? design.factors : [];
   const hasPlan =
@@ -106,7 +108,8 @@ function designProgress(design) {
 
   // conditionIssues is the existing design validator. Any issue deserves a
   // visible review state; this module never recasts issue severities.
-  if (issues.length > 0) return { state: 'needs-attention', issueCount: issues.length };
+  const issueCount = Math.max(issues.length, reported.length);
+  if (issueCount > 0) return { state: 'needs-attention', issueCount };
   return { state: hasPlan ? 'complete' : 'not-started', issueCount: 0 };
 }
 
@@ -252,7 +255,7 @@ export function deriveWorkflowProgress(experiment, conformance, questions = []) 
     const report = reportForAssay(conformance, assay && assay.id);
     const project = phaseProgress(questions, view, 'project');
     const microscopy = phaseProgress(questions, view, 'microscopy');
-    const design = designProgress(view.design);
+    const design = designProgress(view.design, report);
     const naming = namingProgress(view, report);
     const overview = { state: readinessState(report && report.readiness), readiness: report && report.readiness };
 

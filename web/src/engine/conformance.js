@@ -2,7 +2,7 @@
 // engines; it contains no DOM or UI imports.
 
 import { assayView } from '../core/assay.js';
-import { conditionIssues } from './conditions.js';
+import { conditionIssues, listConditionUnits, normalizeUnitIds } from './conditions.js';
 import { effectiveNamingFields, planFilenames, studyNameIssues } from './plan.js';
 import { finalizeFields } from './naming.js';
 import { namingConfigForView } from './namingConfig.js';
@@ -75,6 +75,13 @@ function defaultPlaceholderIssues(finalized, config) {
   return incomplete;
 }
 
+/** True when every unit of the design has its own ID, so every filename's sample is answered. */
+function everyUnitHasId(design) {
+  const { units } = listConditionUnits(design);
+  const ids = normalizeUnitIds(design.unitIds);
+  return units.length > 0 && units.every((unit) => Object.hasOwn(ids, unit.key));
+}
+
 function splitNamingIssues(issues, incomplete) {
   const incompleteFields = new Set(incomplete.map((issue) => issue.field));
   const errors = [];
@@ -115,7 +122,10 @@ export function checkConformance(experiment, kb, config, baseTemplate) {
     const incomplete = defaultPlaceholderIssues(finalized, viewConfig);
     const namingErrors = splitNamingIssues(validateFields(finalized, DEFAULT_PROFILE), incomplete);
     issues.push(...tagged(namingErrors, 'naming'));
-    issues.push(...tagged(incomplete, 'incomplete'));
+    const samplesAssigned = everyUnitHasId(design);
+    issues.push(
+      ...tagged(incomplete.filter((issue) => !(samplesAssigned && issue.field === 'sample')), 'incomplete')
+    );
 
     const pathMessages = new Map();
     // V4-N1: planFilenames is the one place a group/factor level reaches
@@ -125,15 +135,18 @@ export function checkConformance(experiment, kb, config, baseTemplate) {
     // deduped like the path-length warnings just above, so Review sees the
     // exact same message Design shows.
     const sanitizationMessages = new Map();
+    const collisionMessages = new Map();
     for (const entry of planFilenames(view, viewConfig)) {
       if (!entry.filename) continue;
       for (const issue of validateTargetPath(entry.filename)) {
         pathMessages.set(issue.message, issue);
       }
       for (const issue of entry.issues || []) {
-        sanitizationMessages.set(`${issue.field}|${issue.message}`, issue);
+        const bucket = issue.section === 'design' ? collisionMessages : sanitizationMessages;
+        bucket.set(`${issue.field}|${issue.message}`, issue);
       }
     }
+    issues.push(...collisionMessages.values());
     issues.push(...tagged([...pathMessages.values()], 'path'));
     issues.push(...tagged([...sanitizationMessages.values()], 'naming'));
 

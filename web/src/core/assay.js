@@ -84,6 +84,8 @@ export function emptyAssay(id) {
       replicatesNotApplicable: false,
       idScheme: '',
       conditions: [],
+      // {unitKey: sample ID}, keyed by engine/conditions.js's conditionUnitKey.
+      unitIds: {},
     },
     // spillover.acknowledged: user acknowledgements of spectral-overlap flags
     // (engine/spectra.js's flagPanelOverlaps / engine/panelAssembly.js's
