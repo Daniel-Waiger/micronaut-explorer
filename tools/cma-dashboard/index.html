@@ -176,11 +176,11 @@
 // before. The neutral object here is just the never-run-yet placeholder.
 /* CMA:EMBEDDED:BEGIN */
 const EMBEDDED = {
-  "run": "spillover rule and open items 2026-12-25",
+  "run": "design findings 2026-12-26",
   "orchestrator": "Claude Fable",
-  "active_model": "Claude Fable",
-  "active_status": "done",
-  "phase": "Review complete",
+  "active_model": "Claude Sonnet",
+  "active_status": "running",
+  "phase": "W1 engines",
   "state_note": "",
   "current_task": null,
   "crit_title": "Open defects",
@@ -199,119 +199,145 @@ const EMBEDDED = {
   "defects": [],
   "tasks": [
     {
-      "id": "SP1",
+      "id": "L1",
       "phase": "Batch 1",
-      "title": "Engine: spillover verdict from detection bands and excitation, not peak distance",
-      "status": "done",
+      "title": "Objectives are a multi-choice list",
+      "status": "running",
       "by": "Sonnet",
       "depends_on": [],
       "batch": 1
     },
     {
-      "id": "O1",
+      "id": "L2",
       "phase": "Batch 1",
-      "title": "Study map: the readout box offers the readout list",
-      "status": "done",
+      "title": "Plan status: a comparison needs two conditions, replicate counts must be valid, factors count",
+      "status": "running",
       "by": "Sonnet",
       "depends_on": [],
       "batch": 1
     },
     {
-      "id": "O3",
+      "id": "L3a",
       "phase": "Batch 1",
-      "title": "Samples & design: the groups hint follows the study's comparison structure",
-      "status": "done",
+      "title": "Export checks: later-assignable placeholders do not hold a study at 'needs review'; decisions list is de-duplicated and blockers lead",
+      "status": "running",
       "by": "Sonnet",
       "depends_on": [],
       "batch": 1
     },
     {
-      "id": "O5",
+      "id": "L6",
       "phase": "Batch 1",
-      "title": "Filenames: warn when a decimal point is dropped from a label",
-      "status": "done",
+      "title": "Research brief scanner: replicate suggestions that can be accepted, and no confident wrong guesses",
+      "status": "running",
       "by": "Sonnet",
       "depends_on": [],
       "batch": 1
     },
     {
-      "id": "SP2",
+      "id": "L3b",
       "phase": "Batch 2",
-      "title": "Acquisition page: show the new spillover verdicts; plot and rule share one band",
-      "status": "done",
-      "by": "Sonnet",
+      "title": "Status wording: say what each status measures, label the three chips",
+      "status": "pending",
+      "by": "queued",
       "depends_on": [
-        "SP1"
+        "L2",
+        "L3a"
       ],
       "batch": 2
     },
     {
-      "id": "O2",
+      "id": "L4a",
       "phase": "Batch 2",
-      "title": "Advice: match the technique, not its spelling; notes sit beside the field that triggers them",
-      "status": "done",
-      "by": "Sonnet",
+      "title": "File plan engine: an ID per independent unit; collisions checked on the final filename",
+      "status": "pending",
+      "by": "queued",
       "depends_on": [
-        "O3"
+        "L1",
+        "L3a"
       ],
       "batch": 2
     },
     {
-      "id": "O4",
+      "id": "L7",
       "phase": "Batch 2",
-      "title": "Exports carry the study context, and the LLM prompt says what its JSON contains",
-      "status": "done",
-      "by": "Sonnet",
+      "title": "Research brief: the scan panel says what it does and uses field names",
+      "status": "pending",
+      "by": "queued",
       "depends_on": [
-        "O5"
+        "L6"
       ],
       "batch": 2
     },
     {
-      "id": "O6",
+      "id": "L8",
+      "phase": "Batch 2",
+      "title": "Schedule: per-sample time is multiplied by samples, starts on the plan's date, and fits working days",
+      "status": "pending",
+      "by": "queued",
+      "depends_on": [
+        "L1"
+      ],
+      "batch": 2
+    },
+    {
+      "id": "L9",
       "phase": "Batch 3",
-      "title": "User manual: describe the app as it now behaves",
-      "status": "done",
-      "by": "Sonnet",
+      "title": "Study map and Samples & design: plain comparison wording, the experimental unit is used, replicate totals are shown",
+      "status": "pending",
+      "by": "queued",
       "depends_on": [
-        "SP2",
-        "O2",
-        "O4"
+        "L4a",
+        "L3b"
       ],
       "batch": 3
+    },
+    {
+      "id": "L5",
+      "phase": "Batch 3",
+      "title": "Controls: ask about antibodies once, split direct from indirect, reword the leave-one-out control, list the user's own controls",
+      "status": "pending",
+      "by": "queued",
+      "depends_on": [
+        "L4a",
+        "L3b"
+      ],
+      "batch": 3
+    },
+    {
+      "id": "L4b",
+      "phase": "Batch 4",
+      "title": "Samples & design page: unit IDs table, your own controls, what a row is; Data plan replicate boxes follow the design",
+      "status": "pending",
+      "by": "queued",
+      "depends_on": [
+        "L4a",
+        "L5",
+        "L9"
+      ],
+      "batch": 4
+    },
+    {
+      "id": "L10",
+      "phase": "Batch 5",
+      "title": "Guide, manual and release notes for the design-findings run",
+      "status": "pending",
+      "by": "queued",
+      "depends_on": [
+        "L4b",
+        "L7",
+        "L8"
+      ],
+      "batch": 5
     }
   ],
   "log": [
     {
-      "time": "12:57:28",
-      "msg": "Plan written; W1 dispatched (SP1, O1, O3, O5)"
-    },
-    {
-      "time": "13:01:55",
-      "msg": "O5 (plus thousands-separator refinement by orchestrator) and O1 checked and committed"
-    },
-    {
-      "time": "13:02:40",
-      "msg": "O3 committed; O2 and O4 dispatched while SP1 finishes"
-    },
-    {
-      "time": "13:03:02",
-      "msg": "SP1 checked and committed; SP2 dispatched"
-    },
-    {
-      "time": "13:05:22",
-      "msg": "O4 checked and committed"
-    },
-    {
-      "time": "13:08:10",
-      "msg": "W2 checked and committed; O6 dispatched; orchestrator review started in parallel"
-    },
-    {
-      "time": "13:13:22",
-      "msg": "O6 checked (screenshot read); orchestrator review done: legacy comparison, browser pass on spillover verdicts, 5 small fixes"
+      "time": "06:40:18",
+      "msg": "Plan written; W1 dispatched (L1, L2, L3a, L6)"
     }
   ],
-  "snapshot_at": "2026-12-25 13:13"
+  "snapshot_at": "2026-12-26 06:40"
 };
 /* CMA:EMBEDDED:END */
 
