@@ -207,3 +207,28 @@ test('output is deterministic and does not mutate inputs', () => {
   assert.deepEqual(first, second);
   assert.deepEqual(input, before);
 });
+
+test('replicate proposals are acceptable candidates although no question targets them', () => {
+  const result = review({
+    exact: { proposals: [proposal('design.biologicalReplicates', 3, '3 mice per group'), proposal('design.technicalReplicates', 2, 'duplicate wells')] },
+  });
+  assert.deepEqual(result.issues, []);
+  assert.deepEqual(
+    result.candidates.map((c) => [c.path, c.value, c.questionLabel, c.actionable, c.currentState]),
+    [
+      ['design.biologicalReplicates', 3, 'Biological / independent replicates', true, 'new'],
+      ['design.technicalReplicates', 2, 'Technical replicates', true, 'new'],
+    ],
+  );
+  assert.equal(review({ exact: { proposals: [proposal('design.groups', 'A', 'A')] } }).candidates.length, 0);
+});
+
+test('ambiguous scanner items become needs-decision entries, not rejected output', () => {
+  const item = { kind: 'replicates', evidence: 'n=200', index: 0, message: '"n=200" could be two things.' };
+  const result = review({ exact: { proposals: [], ambiguous: [item] } });
+  assert.deepEqual(result.asks, [{ id: 'ambiguous:exact:0', source: 'exact', topic: item.message, why: '', ...item }]);
+  assert.deepEqual(result.issues, []);
+  const broken = review({ exact: { proposals: [], ambiguous: [null] } });
+  assert.equal(broken.asks.length, 0);
+  assert.doesNotMatch(JSON.stringify(broken), /model output/);
+});

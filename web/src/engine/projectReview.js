@@ -29,6 +29,21 @@ const PROJECT_REVIEW_MAX_TEXT = 500;
 const PROJECT_REVIEW_MAX_ADVISORY_TEXT = 300;
 const PROJECT_REVIEW_MAX_DISMISSED_ID_CHARS = 4000;
 
+// Replicate counts are typed into the Samples & design table, so no question in
+// the question bank targets them. The exact-text scan may still suggest them;
+// this short list is the only way a proposal is accepted without a question.
+const PROJECT_REVIEW_UNQUESTIONED_FIELDS = new Map([
+  ['design.biologicalReplicates', 'Biological / independent replicates'],
+  ['design.technicalReplicates', 'Technical replicates'],
+]);
+
+function projectReviewQuestion(questionByPath, path) {
+  const question = questionByPath.get(path);
+  if (question) return question;
+  const label = PROJECT_REVIEW_UNQUESTIONED_FIELDS.get(path);
+  return label ? { id: path, path, label, prompt: '', phase: null } : null;
+}
+
 function projectReviewRecord(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
@@ -163,7 +178,7 @@ function collectCandidates(input, questionByPath, issues) {
         continue;
       }
       const path = boundedString(rawProposal.path, PROJECT_REVIEW_MAX_TEXT, { trim: true });
-      const question = path ? questionByPath.get(path) : null;
+      const question = path ? projectReviewQuestion(questionByPath, path) : null;
       const value = scalarValue(rawProposal.value);
       const warrants = proposalWarrants(rawProposal, source);
       if (!question) {
@@ -260,8 +275,43 @@ function collectAdvisories(input, kind, limit, issues) {
         }
         output.push({ id: `repair:${source}:${output.length}`, source, message });
       } else if (projectReviewRecord(raw)) {
-        addIssue(issues, raw.field || `${source}.issues`, raw.message || 'model output was rejected', source, raw.severity);
+        addIssue(issues, raw.field || `${source}.issues`, raw.message || 'this entry was rejected', source, raw.severity);
       }
+    }
+  }
+  return output;
+}
+
+// The scanner's "could mean two things" finds. They join `asks` (the list the
+// 'Needs your decision' section reads); `topic` repeats `message` so that
+// section can show them as it shows any other ask.
+function collectAmbiguous(input, issues) {
+  const output = [];
+  for (const source of PROJECT_REVIEW_SOURCE_ORDER) {
+    const items = sourceResult(input, source).ambiguous;
+    if (!Array.isArray(items)) continue;
+    if (items.length > PROJECT_REVIEW_MAX_ASKS) {
+      addIssue(issues, `${source}.ambiguous`, `more than ${PROJECT_REVIEW_MAX_ASKS} undecided items were ignored`, source);
+    }
+    for (const raw of items.slice(0, PROJECT_REVIEW_MAX_ASKS - output.length)) {
+      const record = projectReviewRecord(raw) ? raw : {};
+      const kind = boundedString(record.kind, PROJECT_REVIEW_MAX_ADVISORY_TEXT, { trim: true });
+      const message = boundedString(record.message, PROJECT_REVIEW_MAX_TEXT, { trim: true });
+      const evidence = boundedString(record.evidence, PROJECT_REVIEW_MAX_TEXT);
+      if (!kind || !message || !evidence) {
+        addIssue(issues, `${source}.ambiguous`, 'undecided item is malformed or too large', source);
+        continue;
+      }
+      output.push({
+        id: `ambiguous:${source}:${output.length}`,
+        source,
+        topic: message,
+        why: '',
+        kind,
+        message,
+        evidence,
+        index: Number.isInteger(record.index) ? record.index : null,
+      });
     }
   }
   return output;
@@ -272,7 +322,8 @@ function collectAdvisories(input, kind, limit, issues) {
  *
  * Input contract:
  * - `exact` is a parser-result object containing any of
- *   `{ proposals, asks, repairs, issues }`. It is the only candidate source.
+ *   `{ proposals, ambiguous, asks, repairs, issues }`. It is the only
+ *   candidate source.
  * - `questions` is the question-bank list; `currentValues` maps question paths
  *   to the active assay's current structured values.
  * - `narrativeRevision`/`assayId` bind the result; the corresponding `current*`
@@ -326,7 +377,7 @@ export function buildProjectReview(input = {}) {
 
       let group = grouped.get(candidate.path);
       if (!group) {
-        const question = questionByPath.get(candidate.path);
+        const question = projectReviewQuestion(questionByPath, candidate.path);
         group = {
           id: `destination:${encodeURIComponent(candidate.path)}`,
           path: candidate.path,
@@ -350,7 +401,10 @@ export function buildProjectReview(input = {}) {
       group.conflict = group.candidates.length > 1;
     }
     const candidates = groups.flatMap((group) => group.candidates);
-    const asks = collectAdvisories(safeInput, 'asks', PROJECT_REVIEW_MAX_ASKS, issues);
+    const asks = [
+      ...collectAmbiguous(safeInput, issues),
+      ...collectAdvisories(safeInput, 'asks', PROJECT_REVIEW_MAX_ASKS, issues),
+    ].slice(0, PROJECT_REVIEW_MAX_ASKS);
     const repairs = collectAdvisories(safeInput, 'repairs', PROJECT_REVIEW_MAX_REPAIRS, issues);
     collectAdvisories(safeInput, 'issues', PROJECT_REVIEW_MAX_ISSUES, issues);
 
