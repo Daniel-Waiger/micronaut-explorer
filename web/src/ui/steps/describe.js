@@ -13,9 +13,14 @@ import { coerceAnswer } from '../questionControl.js';
 
 const MAX_DISMISSED_CANDIDATES = 50;
 
+// Counts typed on Samples & design: no question targets them, but the scan may
+// suggest them and an accepted one is written there.
+const DESCRIBE_REPLICATE_FIELDS = ['design.biologicalReplicates', 'design.technicalReplicates'];
+
 function currentValues(questions, experiment) {
   const values = {};
   for (const question of questions) values[question.field] = getPath(experiment, question.field);
+  for (const field of DESCRIBE_REPLICATE_FIELDS) values[field] = getPath(experiment, field);
   return values;
 }
 
@@ -32,8 +37,8 @@ export function writeReadoutCanonicalIfNeeded(store, question, value, tag, assay
  * the active measurement's field grid.
  *
  * The review is a DETERMINISTIC EXACT-TEXT SCAN and nothing else. It reads
- * marker aliases, biological-replicate counts, magnification, and unambiguous
- * ISO dates straight out of the saved description, quotes the text it matched,
+ * marker aliases, replicate counts tied to a unit word, magnification, and ISO
+ * dates straight out of the saved description, quotes the text it matched,
  * and waits for an explicit Accept. Everything it did not match stays narrative
  * -- the page never claims to have understood the whole description.
  *
@@ -124,7 +129,7 @@ export function createDescribeStep(kb) {
       const reviewButton = document.createElement('button');
       reviewButton.type = 'button';
       reviewButton.className = 'read-button project-review-button';
-      reviewButton.textContent = 'Review description';
+      reviewButton.textContent = 'Scan description';
       narrativeCard.appendChild(reviewButton);
 
       function syncReviewButton() {
@@ -197,6 +202,7 @@ export function createDescribeStep(kb) {
 
       function renderReview() {
         review.update(reviewState(), {
+          notice: session?.notice,
           onAcceptCandidate: acceptCandidate,
           onDismissCandidate: dismissCandidate,
         });
@@ -234,11 +240,9 @@ export function createDescribeStep(kb) {
         });
       }
 
-      function addSessionIssue(message) {
-        if (!session) return;
-        session.exact = session.exact || { proposals: [], issues: [] };
-        session.exact.issues = Array.isArray(session.exact.issues) ? session.exact.issues : [];
-        session.exact.issues.push({ field: 'review', message, severity: 'error' });
+      // A plain message about an Accept that did not go through.
+      function setSessionNotice(message) {
+        if (session) session.notice = message;
       }
 
       function focusAfterCandidateAction(previousIndex) {
@@ -290,40 +294,47 @@ export function createDescribeStep(kb) {
         const candidate = candidateIndex === -1 ? null : state.candidates[candidateIndex];
         const binding = freshBinding();
         if (!session || !candidate || !candidate.actionable || binding.narrative !== session.narrative || binding.assayId !== session.assayId) {
-          addSessionIssue('This suggestion is no longer bound to the current description and measurement. Review again before accepting it.');
+          setSessionNotice('This suggestion is no longer bound to the current description and measurement. Scan again before accepting it.');
           if (session) session.status = 'stale';
           renderReview();
           return;
         }
         const question = questionBank.find((item) => item.field === candidate.path);
-        if (!question) {
-          addSessionIssue('This suggestion no longer maps to a supported Research brief field.');
+        if (!question && !DESCRIBE_REPLICATE_FIELDS.includes(candidate.path)) {
+          setSessionNotice('This suggestion no longer maps to a supported Research brief field.');
           renderReview();
           return;
         }
         const experiment = store.get();
         const view = assayView(experiment, binding.assayId);
-        const tag = editTagFor(view.provenance?.slots?.[question.field]?.tag || null);
+        const tag = editTagFor(view.provenance?.slots?.[candidate.path]?.tag || null);
         let address;
         try {
-          address = scopeWrite(experiment, question.field, binding.assayId);
+          address = scopeWrite(experiment, candidate.path, binding.assayId);
         } catch {
-          addSessionIssue('The active measurement changed before this suggestion could be saved.');
+          setSessionNotice('The active measurement changed before this suggestion could be saved.');
           session.status = 'stale';
           renderReview();
           return;
         }
         if (!store.setPath(address.path, candidate.value, tag, { slotKey: address.slotKey })) {
-          addSessionIssue('Micronaut could not save this suggestion. It remains here for review.');
+          setSessionNotice('Micronaut could not save this suggestion. It remains here for review.');
           renderReview();
           return;
         }
-        if (!writeReadoutCanonicalIfNeeded(store, question, candidate.value, tag, binding.assayId, kb)) {
-          addSessionIssue('Micronaut could not save the linked readout value. This suggestion remains visible.');
-          renderReview();
-          return;
+        if (question) {
+          if (!writeReadoutCanonicalIfNeeded(store, question, candidate.value, tag, binding.assayId, kb)) {
+            setSessionNotice('Micronaut could not save the linked readout value. This suggestion remains visible.');
+            renderReview();
+            return;
+          }
+          unskipQuestion(store.get(), question.id);
+        } else if (view.design?.replicatesNotApplicable === true) {
+          // An accepted count wins over 'replicates do not apply'.
+          const flag = scopeWrite(store.get(), 'design.replicatesNotApplicable', binding.assayId);
+          store.setPath(flag.path, false, 'user', { slotKey: flag.slotKey });
         }
-        unskipQuestion(store.get(), question.id);
+        session.notice = '';
         store.patch({});
         renderFields();
         renderReview();
@@ -336,7 +347,7 @@ export function createDescribeStep(kb) {
         const text = textarea.value;
         if (!text.trim()) {
           textarea.focus();
-          emptyAlert.textContent = 'Add a study description before reviewing it.';
+          emptyAlert.textContent = 'Add a study description before scanning it.';
           emptyAlert.hidden = false;
           return;
         }
@@ -347,7 +358,7 @@ export function createDescribeStep(kb) {
           narrative: binding.narrative,
           revision: binding.narrative,
           assayId: binding.assayId,
-          exact: { proposals: exactResult.proposals, issues: [] },
+          exact: { proposals: exactResult.proposals, ambiguous: exactResult.ambiguous },
           dismissedCandidateIds: [],
           status: 'complete',
         };

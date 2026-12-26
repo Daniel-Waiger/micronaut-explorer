@@ -48,11 +48,11 @@ Utilities
   hold several measurements that share a question and test article, each with its
   own modality, panel, and specimen; the persisted schema keeps them in its
   compatible `assays` collection.
-- **Research brief** — save a plain-language study description, then choose **Review
-  description**. Micronaut first extracts only deterministic exact-text matches:
-  marker aliases from the dictionary, biological-replicate counts, magnification,
-  and unambiguous ISO dates. Everything else remains saved narrative unless the
-  researcher explicitly reviews and accepts a suggestion.
+- **Research brief** — save a plain-language study description, then choose **Scan
+  description**. Micronaut looks only for exact-text matches: dates written
+  YYYY-MM-DD, magnifications, replicate counts tied to a unit word, and known
+  labels from the marker dictionary. Everything else remains saved narrative, and
+  nothing is applied until the researcher accepts a suggestion.
 - **Measurements registry** — a registry of the observations or analyses used to
   answer the study question: search it, filter by status or modality, and open one
   to plan it. A measurement is one observation or analysis; some disciplines call
@@ -153,13 +153,16 @@ and entirely external to the app:
   have not been made yet, and questions worth asking. You read the reply and act
   on it yourself — nothing it produces is parsed back into the study.
 
-Everything else is deterministic, including **Research brief review**, which is
-a plain exact-text scan of your saved description. It recognises marker aliases
-from the dictionary, biological-replicate counts, magnification, and unambiguous
-ISO dates — and nothing else. Each suggestion quotes the exact text it matched,
-and no field is written until you choose **Accept suggestion** or **Replace
-current value**. Everything the scan did not match stays narrative; the app
-never claims to have understood your whole description.
+Everything else is deterministic, including **Scan description** on Research
+brief, a plain exact-text scan of your saved description. It recognises dates
+written YYYY-MM-DD, magnifications, known labels from the marker dictionary, and
+replicate counts only when the wording says they are independent units ("3 mice
+per group", "4 biological replicates") or technical repeats — and nothing else.
+A find that could mean two things is listed for you to decide. Each suggestion
+quotes the exact text it matched, and no field is written until you choose
+**Accept suggestion** or **Replace current value**. Everything the scan did not
+match stays narrative; the app never claims to have understood your whole
+description.
 
 Earlier versions could call a local Ollama endpoint and parse a pasted model
 reply back into study fields. That path is gone. It only worked for people who
