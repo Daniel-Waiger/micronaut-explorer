@@ -46,6 +46,13 @@ const BEFORE_ACQUISITION_FIELDS = new Set([
 ]);
 const LATER_FIELDS = new Set(['date', 'sample', 'instrument', 'instrumentLabel', 'timing', 'notes']);
 
+const BLOCKING_SEVERITIES = new Set(['error', 'fatal']);
+
+/** True if `sev` is a severity that blocks export/readiness. Defined here (and re-exported by conformance.js, which imports this module) to avoid an import cycle. */
+export function isBlockingSeverity(sev) {
+  return BLOCKING_SEVERITIES.has(sev);
+}
+
 function hasText(value) {
   return typeof value === 'string' && value.length > 0;
 }
@@ -179,15 +186,53 @@ function mapItems(experimentMap) {
     }));
 }
 
+// The map names its per-measurement decisions `<kind>:<measurementId>` and
+// does not carry a field; this is the field each kind asks about.
+const MAP_DECISION_ID_FIELDS = new Map([
+  ['modality', 'modality'],
+  ['biological-replicates', 'biologicalReplicates'],
+  ['measurement-groups', 'groups'],
+]);
+
+function mapDecisionFieldKey(decision) {
+  if (!hasText(decision.measurementId)) return null;
+  const field = hasText(decision.field)
+    ? decision.field
+    : MAP_DECISION_ID_FIELDS.get(String(decision.id || '').split(':')[0]);
+  return field ? `${decision.measurementId}|${field}` : null;
+}
+
+/**
+ * Text for the 'next decision' shown outside Review. A conformance-sourced
+ * map decision only carries a generic label, so name the measurement and say
+ * the issue itself (held in `reason`). Other decisions keep their label.
+ */
+export function nextDecisionLabel(experimentMap, decision) {
+  const item = asObject(decision);
+  if (item.source !== 'conformance' || !hasText(item.reason)) return item.label;
+  const measurements = asObject(experimentMap).measurements;
+  const owner = Array.isArray(measurements) && hasText(item.measurementId)
+    ? measurements.find((measurement) => asObject(measurement).id === item.measurementId)
+    : null;
+  return owner && hasText(owner.label) ? `${owner.label}: ${item.reason}` : item.reason;
+}
+
 /**
  * Combine the map's ordinary decisions with conformance exceptions in a
- * fixed, deterministic display order. Input order is preserved within each
- * tier: map order first, followed by per-assay conformance order and then
- * cross-assay order. No input is mutated.
+ * fixed, deterministic display order. Within each tier blocking items come
+ * first; otherwise input order is preserved: map order, then per-assay
+ * conformance order, then cross-assay order. A still-a-placeholder issue that
+ * asks what a map decision already asks (same measurement, same field) is
+ * left out. No input is mutated.
  */
 export function decisionTriage(experimentMap, conformance) {
   const buckets = new Map(DECISION_TIERS.map((tier) => [tier, []]));
-  for (const item of [...mapItems(experimentMap), ...conformanceItems(conformance)]) {
+  const fromMap = mapItems(experimentMap);
+  const asked = new Set(fromMap.map(mapDecisionFieldKey).filter(Boolean));
+  const fromChecks = conformanceItems(conformance).filter(
+    (item) => !(item.section === 'incomplete' && asked.has(`${item.assayId}|${item.field}`))
+  );
+  for (const item of [...fromMap, ...fromChecks]) {
     // Malformed map records cannot create a fifth UI group; the only safe
     // fallback is the least urgent fixed tier.
     const tier = TIER_SET.has(item.tier) ? item.tier : 'later';
@@ -195,7 +240,11 @@ export function decisionTriage(experimentMap, conformance) {
   }
 
   const groups = DECISION_TIERS.map((tier) => {
-    const items = buckets.get(tier);
+    const bucket = buckets.get(tier);
+    const items = [
+      ...bucket.filter((item) => isBlockingSeverity(item.severity)),
+      ...bucket.filter((item) => !isBlockingSeverity(item.severity)),
+    ];
     return { tier, count: items.length, items };
   });
   const counts = Object.fromEntries(groups.map((group) => [group.tier, group.count]));

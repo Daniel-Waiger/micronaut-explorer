@@ -11,17 +11,21 @@ import { flagPanelOverlaps, resolveMeasurementFluorophores } from './spectra.js'
 import { normalizeSpilloverAcks } from './panelAssembly.js';
 import { assayLabel } from './studydoc.js';
 import { usesFluorescencePanel } from '../core/technique.js';
-import { classifyConformanceIssue } from './decisionTriage.js';
+import { classifyConformanceIssue, isBlockingSeverity } from './decisionTriage.js';
 
 function tagged(issues, section) {
   return issues.map((issue) => ({ ...issue, section }));
 }
 
-const BLOCKING_SEVERITIES = new Set(['error', 'fatal']);
+// `summarizeReadiness`'s own rule, exported so other modules never hand-roll the set.
+export { isBlockingSeverity };
 
-/** True if `sev` is a severity that blocks export/readiness (`summarizeReadiness`'s own rule, exported so other modules never hand-roll the set). */
-export function isBlockingSeverity(sev) {
-  return BLOCKING_SEVERITIES.has(sev);
+/**
+ * A classified issue that may wait: a value still a placeholder, for a fact
+ * that can be assigned later. It stays listed but does not hold readiness.
+ */
+function isDeferrableIssue(issue) {
+  return issue.section === 'incomplete' && issue.tier === 'later' && !isBlockingSeverity(issue.severity);
 }
 
 /**
@@ -32,13 +36,15 @@ export function isBlockingSeverity(sev) {
 function summarizeReadiness(issues) {
   let blocked = 0;
   let needsReview = 0;
+  let later = 0;
   for (const issue of issues) {
-    if (BLOCKING_SEVERITIES.has(issue && issue.severity)) blocked += 1;
+    if (isBlockingSeverity(issue && issue.severity)) blocked += 1;
+    else if (issue && issue.deferrable) later += 1;
     else needsReview += 1;
   }
   return {
     readiness: blocked > 0 ? 'blocked' : needsReview > 0 ? 'needs-review' : 'ready',
-    counts: { blocked, needsReview, total: issues.length },
+    counts: { blocked, needsReview, later, total: issues.length },
   };
 }
 
@@ -83,8 +89,9 @@ function splitNamingIssues(issues, incomplete) {
 
 /**
  * Return `{readiness, counts, pass, issueCount, assays, crossAssayIssues}`.
- * `readiness` is authoritative: `ready` has no issues, `needs-review` has
- * warnings/incomplete values, and `blocked` has an error/fatal. `pass` is the
+ * `readiness` is authoritative: `ready` has no issues other than `deferrable`
+ * ones (counted in `counts.later`), `needs-review` has other warnings or
+ * incomplete values, and `blocked` has an error/fatal. `pass` is the
  * temporary compatibility alias for "not blocked".
  *
  * TOTAL: malformed input yields a zero-assay report rather than throwing.
@@ -176,6 +183,7 @@ export function checkConformance(experiment, kb, config, baseTemplate) {
       const classified = classifyConformanceIssue(issue);
       return {
         ...classified,
+        ...(isDeferrableIssue(classified) ? { deferrable: true } : {}),
         assayId: assay.id,
         assayLabel: label,
         stepId: classified.routeId,

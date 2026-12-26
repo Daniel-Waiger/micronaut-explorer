@@ -8,6 +8,7 @@ import { buildFeedbackReport } from '../core/feedbackReport.js';
 import { handoffFeedback } from './feedbackHandoff.js';
 import { createIcon } from './icons.js';
 import { measurementStatus, measurementStatusLabel } from '../engine/measurementStatus.js';
+import { nextDecisionLabel } from '../engine/decisionTriage.js';
 import { IS_SANDBOX, NAV_COLLAPSED_KEY } from '../core/storageScope.js';
 import { openInNewTab, SANDBOX_URL } from './newTab.js';
 
@@ -645,7 +646,7 @@ export function renderShell(root, store, router, options = {}) {
       compassNext.textContent = 'No outstanding map decision.';
       return;
     }
-    const nextLabel = `Next decision: ${compassText(nextDecision.label, 'Review the study map')}`;
+    const nextLabel = `Next decision: ${compassText(nextDecisionLabel(map, nextDecision), 'Review the study map')}`;
     const destination = nextDecisionDestination(nextDecision, experiment);
     if (!destination) {
       // A stale map must remain inert: never navigate, and especially never

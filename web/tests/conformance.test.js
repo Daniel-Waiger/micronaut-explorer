@@ -138,7 +138,7 @@ test('TOTAL: a malformed/empty experiment yields a ready zero-assay report, neve
     assert.deepEqual(report.assays, []);
     assert.equal(report.pass, true);
     assert.equal(report.readiness, 'ready');
-    assert.deepEqual(report.counts, { blocked: 0, needsReview: 0, total: 0 });
+    assert.deepEqual(report.counts, { blocked: 0, needsReview: 0, later: 0, total: 0 });
   }
 });
 
@@ -164,7 +164,7 @@ test('filling valid date/sample values and scratch magnification clears default-
 
   const report = checkConformance(study, realKb(), NAMING_CONFIG, BASE_TEMPLATE);
   assert.equal(report.readiness, 'ready', JSON.stringify(report, null, 2));
-  assert.deepEqual(report.counts, { blocked: 0, needsReview: 0, total: 0 });
+  assert.deepEqual(report.counts, { blocked: 0, needsReview: 0, later: 0, total: 0 });
   assert.equal(report.pass, true, 'pass remains the compatibility alias for not-blocked');
   assert.ok(
     !report.assays.flatMap((assay) => assay.issues).some((issue) => issue.field === 'date' || issue.field === 'sample'),
@@ -344,4 +344,41 @@ test('blank measurement: labels and magnification are only "not answered" where 
   assert.deepEqual(unanswered('brightfield'), ['magnification:incomplete']);
   assert.deepEqual(unanswered('AFM'), []);
   assert.deepEqual(unanswered(''), []);
+});
+
+// --- Facts that can be assigned later do not hold a study at needs-review --
+
+function afmStudy({ exptype = true } = {}) {
+  const study = emptyExperiment();
+  study.assays[0].acquisition.modality = 'AFM';
+  if (exptype) study.assays[0].naming = { fields: { exptype: 'ROUGH' } };
+  return study;
+}
+
+test('a study whose only issues are the date and sample ID placeholders is ready, and both stay listed', () => {
+  const report = checkConformance(afmStudy(), realKb(), NAMING_CONFIG, BASE_TEMPLATE);
+  assert.equal(report.readiness, 'ready');
+  assert.equal(report.assays[0].readiness, 'ready');
+  assert.deepEqual(report.counts, { blocked: 0, needsReview: 0, later: 2, total: 2 });
+  assert.equal(report.assays[0].counts.later, 2);
+  assert.deepEqual(report.assays[0].issues.map((i) => [i.field, i.deferrable]), [['date', true], ['sample', true]]);
+});
+
+test('the tier decides: a missing experiment type is not a later fact and still needs review', () => {
+  const report = checkConformance(afmStudy({ exptype: false }), realKb(), NAMING_CONFIG, BASE_TEMPLATE);
+  assert.equal(report.readiness, 'needs-review');
+  assert.equal(report.counts.needsReview, 1);
+  assert.equal(report.counts.later, 2);
+  const exptype = report.assays[0].issues.find((i) => i.field === 'exptype');
+  assert.equal(exptype.deferrable, undefined);
+});
+
+test('deferrable placeholders do not soften a blocking error', () => {
+  const study = afmStudy();
+  study.assays[0].acquisition.modality = 'Confocal';
+  study.assays[0].acquisition.magnification = '63x';
+  study.assays[0].markers = ['ALEXA488', 'FITC'];
+  study.assays[0].naming.fields.markers = 'ALEXA488-FITC';
+  const report = checkConformance(study, realKb(), NAMING_CONFIG, BASE_TEMPLATE);
+  assert.equal(report.readiness, 'blocked', JSON.stringify(report.assays[0].issues));
 });

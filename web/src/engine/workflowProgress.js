@@ -181,9 +181,11 @@ function studyProgress(experiment, conformance, assays) {
 }
 
 function namingProgress(view, report) {
-  const relevantIssues = Array.isArray(report && report.issues)
+  const namingIssues = Array.isArray(report && report.issues)
     ? report.issues.filter((issue) => ['naming', 'incomplete', 'path'].includes(issue.section))
     : [];
+  // 'deferrable' is conformance's own mark: the fact can be assigned later.
+  const relevantIssues = namingIssues.filter((issue) => !issue.deferrable);
   if (relevantIssues.length > 0) {
     // The conformance report has already classified the issue. Its presence
     // is enough to route the user here without another severity/placeholder
@@ -191,8 +193,9 @@ function namingProgress(view, report) {
     return { state: 'needs-attention', issueCount: relevantIssues.length };
   }
   const fields = view && view.naming && view.naming.fields;
+  const onlyLaterLeft = namingIssues.length > 0;
   return {
-    state: fields && Object.values(fields).some(hasValue) ? 'complete' : 'not-started',
+    state: onlyLaterLeft || (fields && Object.values(fields).some(hasValue)) ? 'complete' : 'not-started',
     issueCount: 0,
   };
 }
@@ -278,6 +281,10 @@ export function deriveWorkflowProgress(experiment, conformance, questions = []) 
     { ...PRIMARY_WORKFLOW[3], state: aggregate(byStep('measurement')) },
     { ...PRIMARY_WORKFLOW[4], state: readinessState(conformance && conformance.readiness), readiness: conformance && conformance.readiness },
   ];
+  // A written brief is work started, whether or not any question is answered.
+  if (primary[1].state === 'not-started' && hasValue(exp.narrative && exp.narrative.text)) {
+    primary[1].state = 'in-progress';
+  }
   const complete = primary.filter((step) => step.state === 'complete').length;
 
   return {

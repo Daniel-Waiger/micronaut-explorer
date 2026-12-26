@@ -1,6 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { classifyConformanceIssue, decisionTriage, DECISION_TIERS } from '../src/engine/decisionTriage.js';
+import { classifyConformanceIssue, decisionTriage, DECISION_TIERS, nextDecisionLabel } from '../src/engine/decisionTriage.js';
+import { checkConformance } from '../src/engine/conformance.js';
+import { buildExperimentMap } from '../src/engine/experimentMap.js';
+import { emptyExperiment } from '../src/core/schema.js';
+import { NAMING_CONFIG, BASE_TEMPLATE, realKb } from './fixtures.js';
 
 const CANONICAL_ISSUES = [
   ['design', 'groups', 'measurement-design'],
@@ -76,8 +80,9 @@ test('combines study-context map decisions with conformance issues in fixed tier
   assert.deepEqual(
     result.groups.map((group) => group.items.map((item) => `${item.source}:${item.field || item.id}`)),
     [
-      ['map:researchQuestion', 'map:studyContext.system', 'map:comparisonMode', 'map:studyContext.experimentalUnit', 'conformance:assays'],
-      ['map:biologicalReplicates', 'conformance:groups'],
+      // Blocking (error) items lead their tier; the rest keep source order.
+      ['conformance:assays', 'map:researchQuestion', 'map:studyContext.system', 'map:comparisonMode', 'map:studyContext.experimentalUnit'],
+      ['conformance:groups', 'map:biologicalReplicates'],
       ['map:modality', 'conformance:panel'],
       ['map:date', 'conformance:sample'],
     ]
@@ -203,4 +208,55 @@ test('cross-assay duplicates (assayId: null) dedupe against each other', () => {
   const items = decisionTriage({}, conformance).groups.flatMap((group) => group.items);
   const matches = items.filter((item) => item.message === crossIssue.message);
   assert.equal(matches.length, 1);
+});
+
+// --- One fact is listed once; blockers lead --------------------------------
+
+const allItems = (triage) => triage.groups.flatMap((group) => group.items);
+
+function triageStudy(study) {
+  const conformance = checkConformance(study, realKb(), NAMING_CONFIG, BASE_TEMPLATE);
+  const map = buildExperimentMap(study, { conformance });
+  return { map, conformance, triage: decisionTriage(map, conformance) };
+}
+
+test('a measurement with no modality lists exactly one modality item, the map decision', () => {
+  const { triage, conformance } = triageStudy(emptyExperiment());
+  const modality = allItems(triage).filter((item) => /modality/i.test(`${item.id} ${item.field}`));
+  assert.equal(modality.length, 1, JSON.stringify(modality));
+  assert.equal(modality[0].source, 'map');
+  // The export-check report itself is unchanged.
+  assert.ok(conformance.assays[0].issues.some((i) => i.section === 'incomplete' && i.field === 'modality'));
+});
+
+test('a map decision only absorbs the placeholder of its own measurement', () => {
+  const map = { decisions: [{ id: 'modality:a', measurementId: 'a', tier: 'before-acquisition' }] };
+  const issue = { section: 'incomplete', field: 'modality', severity: 'warning', message: 'm' };
+  const conformance = { assays: [{ id: 'a', issues: [issue] }, { id: 'b', issues: [issue] }] };
+  const left = allItems(decisionTriage(map, conformance)).filter((item) => item.source === 'conformance');
+  assert.deepEqual(left.map((item) => item.assayId), ['b']);
+});
+
+test('a blocking spillover error is the first item of its tier', () => {
+  const study = emptyExperiment();
+  study.assays[0].acquisition.modality = 'Confocal';
+  study.assays[0].markers = ['ALEXA488', 'FITC'];
+  study.assays[0].naming = { fields: { markers: 'ALEXA488-FITC' } };
+  const { triage } = triageStudy(study);
+  const group = triage.groups.find((entry) => entry.tier === 'before-acquisition');
+  assert.equal(group.items[0].section, 'panel', JSON.stringify(group.items));
+  assert.equal(group.items[0].severity, 'error');
+});
+
+test('the next-decision text for a check names the measurement and the issue', () => {
+  const study = emptyExperiment();
+  study.assays[0].label = 'Surface roughness';
+  const conformance = checkConformance(study, realKb(), NAMING_CONFIG, BASE_TEMPLATE);
+  const map = buildExperimentMap(study, { conformance });
+  const check = map.decisions.find((d) => d.source === 'conformance');
+  const text = nextDecisionLabel(map, check);
+  assert.ok(text.startsWith('Surface roughness: '), text);
+  assert.ok(text.includes(check.reason), text);
+  assert.ok(!/planner check/i.test(text), text);
+  assert.equal(nextDecisionLabel(map, map.decisions[0]), map.decisions[0].label);
 });
