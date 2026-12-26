@@ -23,8 +23,15 @@ const FREETEXT_NUMBER = `(?:\\d+|(?:${FREETEXT_NUMBER_WORDS.join('|')})\\b)`;
 const FREETEXT_COUNT = `(?<![\\w.])(?<!\\d,)(${FREETEXT_NUMBER})`;
 // Only these name an independent unit. Cells, fields, wells, sections,
 // coverslips and samples deliberately do not.
-const FREETEXT_UNIT =
+const FREETEXT_UNIT_NOUN =
   '(?:animals?|mice|mouse|rats?|fish|embryos?|plants?|donors?|patients?|cultures?)';
+// Up to two describing words may sit between the count and the unit
+// ("3 male mice", "four adult female rats"). The list is closed on purpose:
+// an arbitrary word there ("5 images of mice") would turn a sub-sample count
+// into an independent-unit count.
+const FREETEXT_UNIT_ADJECTIVE =
+  '(?:male|female|adult|juvenile|young|aged|old|healthy|naive|na\\u00efve|control|treated|untreated|wild-?type|mutant|transgenic|knockout|knock-?in|primary|independent)';
+const FREETEXT_UNIT = `(?:${FREETEXT_UNIT_ADJECTIVE}\\s+){0,2}${FREETEXT_UNIT_NOUN}`;
 const FREETEXT_REPEATS =
   '(?:(?:(?:biological|independent)\\s+){1,2}(?:replicates?|repeats?)|independent(?:\\s+biological)?\\s+experiments?)';
 
@@ -183,7 +190,11 @@ function freetextMagnificationValue(number) {
 // "512 x 512" would otherwise be misread: a trailing-x match followed by
 // another number, or a leading-x match preceded by one, is a dimension pair.
 function isDimensionPair(text, matchEndIndex) {
-  return /^\s*\d/.test(text.slice(matchEndIndex));
+  const after = text.slice(matchEndIndex);
+  // "63x 1.4 NA": the number after the lens is its numerical aperture, not
+  // the second side of a dimension.
+  if (/^\s*\d+(?:\.\d+)?\s*NA\b/i.test(after)) return false;
+  return /^\s*\d/.test(after);
 }
 
 function isPrecededByNumber(text, matchStartIndex) {

@@ -259,3 +259,25 @@ test('the module never writes to any store (no store import, no setPath call)', 
   assert.ok(!/from ['"].*store\.js['"]/.test(source), 'must not import core/store.js');
   assert.ok(!/\bsetPath\s*\(/.test(source), 'must not call setPath');
 });
+
+// --- orchestrator review additions ---
+
+test('a lens written with its numerical aperture after it is still read as the magnification', () => {
+  // "63x 1.4 NA" looked like a dimension pair ("512 x 512") to the old rule.
+  const mag = (text) => parseFreeText(text, undefined).proposals.find((p) => p.path === 'naming.fields.magnification');
+  assert.equal(mag('Imaged with a 63x 1.4 NA oil objective.')?.value, 'X63');
+  assert.equal(mag('Imaged with a 40x 0.95NA objective.')?.value, 'X40');
+  // A real dimension pair is still skipped.
+  assert.equal(mag('Tiles of 512 x 512 pixels.'), undefined);
+  assert.equal(mag('A 3x 3 grid of fields.'), undefined);
+});
+
+test('an adjective between the count and the unit word does not hide a biological count', () => {
+  const bio = (text) => parseFreeText(text, undefined).proposals.find((p) => p.path === 'design.biologicalReplicates');
+  assert.equal(bio('We used 3 male mice per group.')?.value, 3);
+  assert.equal(bio('Four adult female rats per condition were imaged.')?.value, 4);
+  assert.equal(bio('n = 6 wild-type mice')?.value, 6);
+  // Words that are not listed adjectives still block it: these are not units.
+  assert.equal(bio('5 images of mice per group'), undefined);
+  assert.equal(bio('3 fields from mice per group'), undefined);
+});
