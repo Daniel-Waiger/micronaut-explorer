@@ -202,3 +202,11 @@ test('the third scope reads "File checks", in scoped labels and filter labels, w
   assert.match(MEASUREMENT_STATUS_HINTS.plan, /does not judge whether the design is adequate/);
   assert.match(MEASUREMENT_STATUS_HINTS.conformance, /do not check scientific validity/);
 });
+
+test('a prefixed chip does not repeat its scope word ("Plan: Open", not "Plan: Plan open")', () => {
+  assert.equal(measurementStatusScopedLabel('plan', 'open'), 'Plan: Open');
+  assert.equal(measurementStatusScopedLabel('plan', 'ready'), 'Plan: Decided');
+  assert.equal(measurementStatusScopedLabel('plan', 'needs-decision'), 'Plan: Needs a decision');
+  assert.equal(measurementStatusScopedLabel('definition', 'defined'), 'Definition: Defined');
+  assert.equal(measurementStatusScopedLabel('conformance', 'passes'), 'File checks: Checks pass');
+});

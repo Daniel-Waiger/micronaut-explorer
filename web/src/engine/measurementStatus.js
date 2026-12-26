@@ -208,5 +208,10 @@ export function measurementStatusLabel(scope, status) {
 /** The label with its scope in front, e.g. 'Plan: Needs a decision'. */
 export function measurementStatusScopedLabel(scope, status) {
   const title = MEASUREMENT_STATUS_SCOPE_TITLES[scope] || MEASUREMENT_STATUS_SCOPE_TITLES.definition;
-  return `${title}: ${measurementStatusLabel(scope, status)}`;
+  const label = measurementStatusLabel(scope, status);
+  // The unprefixed label names its scope where it stands alone ("Plan
+  // open"); behind the prefix that word would be said twice.
+  const repeated = `${title} `;
+  const rest = label.startsWith(repeated) ? label.slice(repeated.length) : label;
+  return `${title}: ${rest.charAt(0).toUpperCase()}${rest.slice(1)}`;
 }
