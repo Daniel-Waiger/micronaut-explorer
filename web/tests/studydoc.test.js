@@ -604,7 +604,7 @@ test('acquisition: confocal settings carry family and priority-ordered values', 
     modality: 'confocal',
     familyLabel: 'Fluorescence light microscopy',
     settings: [
-      { label: 'Objective', value: '63x/1.4 oil' },
+      { label: 'Objectives', value: '63x/1.4 oil' },
       { label: 'Light sources / laser lines', value: '488 nm, 561 nm' },
       { label: 'Instrument', value: 'Scope A' },
     ],
@@ -642,7 +642,7 @@ test('acquisition: Markdown shows family and bullets under the Modality line, on
     '**Family:** Fluorescence light microscopy',
     '',
     '**Acquisition settings:**',
-    '- Objective: 63x/1.4 oil',
+    '- Objectives: 63x/1.4 oil',
     '- Light sources / laser lines: 488 nm, 561 nm',
     '- Instrument: A|B *c* ## injected',
   ].join('\n')), md);
@@ -655,7 +655,7 @@ test('acquisition: bench card shows family and settings', () => {
     '**Modality:** confocal',
     '**Family:** Fluorescence light microscopy',
     '**Acquisition settings:**',
-    '- Objective: 63x/1.4 oil',
+    '- Objectives: 63x/1.4 oil',
     '- Light sources / laser lines: 488 nm, 561 nm',
     '- Instrument: Scope A',
   ].join('\n')), card);

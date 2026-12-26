@@ -35,6 +35,15 @@ import { assayView } from '../core/assay.js';
 // default finalizeFields would land on anyway for a name with no extension.
 const PLAN_SOURCE_NAME = 'experiment.tif';
 
+// The one chosen objective, or '' when there are none or several. Studies
+// saved before objectives became a list hold a single string.
+function soleObjective(stored) {
+  const chosen = (Array.isArray(stored) ? stored : [stored]).filter(
+    (item) => typeof item === 'string' && item.trim() !== '',
+  );
+  return chosen.length === 1 ? chosen[0] : '';
+}
+
 /**
  * The naming fields to actually render with, after filling gaps from the
  * rest of the experiment.
@@ -50,7 +59,7 @@ const PLAN_SOURCE_NAME = 'experiment.tif';
  * deliberately types a different modality into the Name builder keeps it.
  *
  * Magnification works the same way: a blank box takes the chosen objective
- * ('63x/1.4 oil' -> 'X63'), and a typed value that can be normalised
+ * ('63x/1.4 oil' -> 'X63') when exactly one is chosen, and a typed value that can be normalised
  * ('20000x') is rendered in its filename form. Anything else stays as typed,
  * so validation still reports it.
  */
@@ -63,7 +72,7 @@ export function effectiveNamingFields(experiment) {
   }
   // The objective names the file only for a technique that asks for one;
   // a value left over from an earlier modality is ignored (never deleted).
-  const objective = techniqueUsesObjective(acquisition) ? acquisition.objective : '';
+  const objective = techniqueUsesObjective(acquisition) ? soleObjective(acquisition.objective) : '';
   const magnification = normalizeMagnificationToken(fields.magnification || objective);
   if (magnification) {
     fields.magnification = magnification;

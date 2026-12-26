@@ -19,6 +19,9 @@ import { parseAndMigrateExperiment } from '../src/core/persist.js';
 import { emptyExperiment } from '../src/core/schema.js';
 import { createStore } from '../src/core/store.js';
 import { techniqueOptionGroups } from '../src/core/technique.js';
+import { createPanelStep } from '../src/ui/steps/panel.js';
+import { createDomStub } from './domStub.js';
+import { realKb } from './fixtures.js';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const questionsPath = path.join(here, '..', 'kb', 'questions.json');
 const realQuestionsRaw = JSON.parse(readFileSync(questionsPath, 'utf-8'));
@@ -517,4 +520,34 @@ test('a nested acquisition.settings value and its provenance survive store write
   const { experiment: loaded } = parseAndMigrateExperiment(JSON.stringify(store.get()));
   assert.equal(loaded.assays[0].acquisition.settings.probeMode, 'Tapping');
   assert.equal(loaded.provenance.slots[slotKey].tag, 'user');
+});
+
+test('the objective question is a multi-choice list', () => {
+  const { questions, issues } = loadQuestions(realQuestionsRaw);
+  assert.deepEqual(issues, []);
+  const objective = questions.find((q) => q.id === 'objective');
+  assert.equal(objective.type, 'multi');
+  assert.equal(objective.label, 'Objectives');
+  assert.equal(objective.field, 'acquisition.objective');
+});
+
+test('Acquisition shows the objective as checkboxes, with a string saved by an older study ticked', () => {
+  const stub = createDomStub();
+  stub.install();
+  try {
+    const kb = realKb();
+    const study = emptyExperiment();
+    study.assays[0].acquisition = { ...study.assays[0].acquisition, modality: 'confocal', objective: '40x' };
+    const main = document.createElement('div');
+    createPanelStep(kb).render(main, createStore(study), { advisor: kb.advisor, embedded: true, onSectionChanged: () => {} });
+    const fieldset = main
+      .querySelectorAll('fieldset.multi-control')
+      .find((el) => el.querySelector('legend').textContent === 'Objectives');
+    assert.ok(fieldset, 'a checkbox group for the objectives');
+    const boxes = fieldset.querySelectorAll('input').filter((input) => input.type === 'checkbox');
+    assert.ok(boxes.length > 1);
+    assert.deepEqual(boxes.filter((box) => box.checked).map((box) => box.value), ['40x']);
+  } finally {
+    stub.restore?.();
+  }
 });

@@ -65,7 +65,7 @@ const FIELD_DEFS = [
     key: 'magnification',
     label: 'Magnification',
     placeholder: 'e.g. X63',
-    hint: 'The magnification, written as X and the number, like X40 or X20000. Filled in from the objective when one is chosen.',
+    hint: 'The magnification, written as X and the number, like X40 or X20000. Filled in from the objective when exactly one is chosen.',
   },
   {
     key: 'sample',
@@ -161,7 +161,7 @@ export function createNamingStep(kb) {
     // value the user already gave elsewhere (modality, collected by the
     // interview as acquisition.modality) shows up in the box it feeds rather
     // than leaving the box blank while the filename below quietly uses it.
-    // Magnification likewise shows the value derived from the chosen objective.
+    // Magnification likewise shows the value derived from a single chosen objective.
     // assayView() hoists the active assay's slices flat, exactly the shape
     // effectiveNamingFields (an engine function that must never learn
     // assays exist) already expects.

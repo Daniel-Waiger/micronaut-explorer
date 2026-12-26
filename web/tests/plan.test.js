@@ -92,6 +92,28 @@ test('effectiveNamingFields is total: a malformed experiment yields an object, n
   assert.deepEqual(effectiveNamingFields({}), {});
 });
 
+// --- Objectives: a string (older saves) or a multi-choice array ------------
+
+const magnificationFor = (modality, objective) =>
+  effectiveNamingFields(experimentWith({ acquisition: { modality, objective } })).magnification;
+
+test('exactly one chosen objective (string or array) gives the magnification; several or none do not', () => {
+  assert.equal(magnificationFor('confocal', '63x'), 'X63');
+  assert.equal(magnificationFor('confocal', ['63x']), 'X63');
+  assert.equal(magnificationFor('confocal', ['', '63x/1.4 oil']), 'X63');
+  assert.equal(magnificationFor('confocal', ['10x', '63x']), undefined);
+  assert.equal(magnificationFor('confocal', []), undefined);
+  // The technique gate still applies to an array.
+  assert.equal(magnificationFor('AFM', ['63x']), undefined);
+});
+
+test('the study document lists every chosen objective', () => {
+  const study = emptyExperiment();
+  study.assays[0].acquisition = { ...study.assays[0].acquisition, modality: 'confocal', objective: ['10x', '63x'] };
+  const markdown = renderMarkdown(buildStudyDocument(study, realKb(), NAMING_CONFIG, REAL_BASE_TEMPLATE));
+  assert.match(markdown, /Objectives(\*\*)?:(\*\*)? 10x, 63x/);
+});
+
 // --- The standalone / "tool box" case: no design at all -------------------
 
 test('with NO design at all, planFilenames yields exactly one name built from the fields alone', () => {
