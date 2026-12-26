@@ -43,7 +43,7 @@ test('the per-measurement nav badge reads the active measurement\'s own headline
   assert.match(shell, /measurementStatusLabel\(activeStatus\.headline\.scope,\s*activeStatus\.headline\.status\)/);
   assert.match(shell, /MEASUREMENT_TONE_CLASS\[activeStatus\.tone\]/);
   assert.match(shell, /badgeEl\.className = `nav-step-badge is-\$\{badge\.state\}`/);
-  assert.match(shell, /const accessibleLabel = badge \? `\$\{label\} — \$\{badge\.text\}` : label;/);
+  assert.match(shell, /const accessibleLabel = badge \? `\$\{label\} — \$\{badge\.scoped \|\| badge\.text\}` : label;/);
 });
 
 // footerPositionLabel(steps, activeId): a primary route gets its ordinal

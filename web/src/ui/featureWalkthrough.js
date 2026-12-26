@@ -13,7 +13,7 @@ export const FEATURE_TOUR = Object.freeze([
   stop(null, '.shell-nav', 'Navigation', 'The nav’s five steps cover the shape of your study, its measurements, and a review of both. There is no required order.'),
   stop('home', '.study-map-editor', 'Study map', 'The shape of the study: question, system, comparison structure, and what counts as one independent unit. Everything else follows from these.'),
   stop('study', '.measurement-registry-controls', 'Finding a measurement', 'Search and filter the list. Each measurement is one observation or analysis used to answer the study question.'),
-  stop('study', '.measurement-registry-row', 'One row per measurement', 'Its status says whether it is a draft, waiting on a decision, or ready to acquire. Open it to plan it.'),
+  stop('study', '.measurement-registry-row', 'One row per measurement', 'Its status covers the definition (name and readout), the plan (tracked design and acquisition decisions) or the file checks (filenames and exports), none of which judges scientific validity. Open it to plan it.'),
   stop('measurement', '.measurement-anchor-rail', 'One measurement, one page', 'Samples & design, acquisition, and the data plan are sections of this page, because each one decides the next.'),
   stop('overview', '.overview-export-menu', 'Exports', 'Everything the plan can produce: a study document, a file manifest, bench cards, and a prompt for your own LLM.'),
 ]);

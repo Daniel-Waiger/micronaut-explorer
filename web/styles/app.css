@@ -5612,3 +5612,17 @@ td, th { border-color: var(--line); }
   color: var(--muted);
   background: var(--surface-muted);
 }
+
+/* Data plan: the schedule summary above the .ics download (ui/steps/naming.js). */
+.schedule-table {
+  border-collapse: collapse;
+  margin: 8px 0;
+  font-size: 13.5px;
+}
+
+.schedule-table th,
+.schedule-table td {
+  border: 1px solid var(--line);
+  padding: 4px 10px;
+  text-align: left;
+}

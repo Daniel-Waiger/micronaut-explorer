@@ -434,3 +434,17 @@ test("(A2a/R4-12) two empty 'Add group' rows produce no 'identical name segment'
     stub.restore();
   }
 });
+
+test('the measurement header labels each of its three chips with its scope and explains it on hover', () => {
+  const { stub, main } = mount(realKb());
+  try {
+    const badges = main.querySelectorAll('.measurement-status-badge');
+    assert.equal(badges.length, 3);
+    ['Definition: ', 'Plan: ', 'File checks: '].forEach((prefix, index) => {
+      assert.ok(badges[index].textContent.startsWith(prefix), badges[index].textContent);
+      assert.ok(badges[index].title.length > 0, `${prefix} has no tooltip`);
+    });
+  } finally {
+    stub.restore();
+  }
+});

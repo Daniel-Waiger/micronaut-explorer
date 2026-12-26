@@ -283,7 +283,7 @@ export const guideStep = {
               'check and stain-control suggestions appear only for fluorescence techniques), and Data ' +
               'plan (filename template and fields, plus the bench-schedule .ics export).',
           ],
-          ['Review', 'Whole-study summary: study map, conformance check, controls, planned files, and “Before the full study: a general checklist”.'],
+          ['Review', 'Whole-study summary: study map, file checks (filenames and exports, not scientific validity), controls, planned files, and “Before the full study: a general checklist”.'],
         ]);
       })
     );
@@ -355,10 +355,12 @@ export const guideStep = {
             'the model from inventing a domain fact, and the decisions Micronaut can tell you have ' +
             'not been made yet, so the model reviews your real gaps. It is one-way: read the reply ' +
             'and act on it yourself.',
-          'Research brief review finds exact supported text in your description — marker names, ' +
-            'replicate counts, magnification, unambiguous dates — and quotes the text it matched. ' +
-            'Everything else stays narrative, and nothing becomes a structured field until you ' +
-            'explicitly accept it.',
+          'Research brief “Scan description” looks for dates (written YYYY-MM-DD), magnifications, ' +
+            'replicate counts and known labels such as marker names, and quotes the text it matched. ' +
+            'A replicate count is read only when the wording says these are independent units ' +
+            '(“3 mice per group”, “4 biological replicates”) or technical repeats. Anything that ' +
+            'could mean two things is listed for you to decide. Everything else stays narrative, ' +
+            'and nothing becomes a structured field until you accept it.',
         ]);
       })
     );

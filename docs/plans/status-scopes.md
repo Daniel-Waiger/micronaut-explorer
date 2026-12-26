@@ -8,6 +8,12 @@ independently scoped status axes a measurement carries. Both replace an
 earlier single overloaded vocabulary with something that names what it
 actually measures.
 
+> **Note, 2026-12-26 (wording only; keys, tones and logic unchanged).** Where
+> this document says "Ready to acquire" read **Plan decided**; "Provisionally
+> defined" is now **Deferred**; the "Conformance" scope is titled **File
+> checks**. Where all of a measurement's statuses are shown together they are
+> prefixed with the scope ("Plan: Needs a decision").
+
 ## The study hierarchy
 
 Micronaut has never been a fixed number of steps to march through in order —

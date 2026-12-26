@@ -141,9 +141,9 @@ test('no web/manual/ page asserts the knowledge pack / rules / lookup tables are
   }
 });
 
-// --- 4. "Ready to acquire" is not overclaimed --------------------------------
+// --- 4. "Plan decided" is not overclaimed --------------------------------
 //
-// "Ready to acquire" is the label of measurementStatus's plan:ready state
+// "Plan decided" is the label of measurementStatus's plan:ready state
 // ONLY -- it means this measurement's own open decisions are resolved, never
 // that every check the planner owns (design, naming, spectral, conformance...)
 // has passed. Search a bounded window around each occurrence rather than the
@@ -151,18 +151,18 @@ test('no web/manual/ page asserts the knowledge pack / rules / lookup tables are
 // topic (e.g. a workflow-badge table entry about a different vocabulary
 // entirely) can't produce a false positive.
 
-test('"Ready to acquire" is never documented as "every check" being satisfied', () => {
+test('"Plan decided" is never documented as "every check" being satisfied', () => {
   const overclaim = /every\s+(?:planner\s+)?check\b/i;
   const windowRadius = 300;
   for (const name of manualHtmlFiles()) {
     const html = readFileSync(path.join(manualDir, name), 'utf-8');
     let idx = -1;
-    while ((idx = html.indexOf('Ready to acquire', idx + 1)) !== -1) {
+    while ((idx = html.indexOf('Plan decided', idx + 1)) !== -1) {
       const windowText = html.slice(Math.max(0, idx - windowRadius), idx + windowRadius);
       assert.doesNotMatch(
         windowText,
         overclaim,
-        `${name} documents "Ready to acquire" near an "every check ..." overclaim -- it must mean only ` +
+        `${name} documents "Plan decided" near an "every check ..." overclaim -- it must mean only ` +
           'the plan axis (this measurement\'s own open decisions resolved), not every planner check'
       );
     }

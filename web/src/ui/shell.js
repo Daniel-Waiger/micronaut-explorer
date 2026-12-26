@@ -7,7 +7,7 @@ import { MAX_STUDY_ROWS } from '../engine/plan.js';
 import { buildFeedbackReport } from '../core/feedbackReport.js';
 import { handoffFeedback } from './feedbackHandoff.js';
 import { createIcon } from './icons.js';
-import { measurementStatus, measurementStatusLabel } from '../engine/measurementStatus.js';
+import { measurementStatus, measurementStatusLabel, measurementStatusScopedLabel } from '../engine/measurementStatus.js';
 import { nextDecisionLabel } from '../engine/decisionTriage.js';
 import { IS_SANDBOX, NAV_COLLAPSED_KEY } from '../core/storageScope.js';
 import { openInNewTab, SANDBOX_URL } from './newTab.js';
@@ -596,7 +596,11 @@ export function renderShell(root, store, router, options = {}) {
   }
   function nextDecisionDestination(nextDecision, experiment) {
     if (!nextDecision || typeof nextDecision !== 'object' || typeof nextDecision.routeId !== 'string') return null;
-    const routeId = routeForWorkflow(nextDecision.routeId);
+    // Samples & design, Acquisition and Data plan are sections of the
+    // measurement page now (core/router.js's ROUTE_ALIASES), so a decision
+    // that names one of them leads there.
+    const workflowRouteId = routeForWorkflow(nextDecision.routeId);
+    const routeId = ['design', 'panel', 'naming'].includes(workflowRouteId) ? 'measurement' : workflowRouteId;
     if (!router.steps.some((step) => step.id === routeId)) return null;
     const measurementId = typeof nextDecision.measurementId === 'string' ? nextDecision.measurementId : '';
     if (measurementId && !(Array.isArray(experiment.assays) && experiment.assays.some((assay) => assay?.id === measurementId))) return null;
@@ -693,6 +697,9 @@ export function renderShell(root, store, router, options = {}) {
       const toneClass = MEASUREMENT_TONE_CLASS[status.tone] || MEASUREMENT_TONE_CLASS.neutral;
       badge.className = `assay-progress-badge ${toneClass}`;
       badge.textContent = measurementStatusLabel(status.headline.scope, status.headline.status);
+      const scopedStatusLabel = measurementStatusScopedLabel(status.headline.scope, status.headline.status);
+      badge.title = scopedStatusLabel;
+      badge.setAttribute('aria-label', scopedStatusLabel);
       pill.append(select, badge);
       if (assays.length > 1) {
         const remove = document.createElement('button');
@@ -900,6 +907,7 @@ export function renderShell(root, store, router, options = {}) {
         ? {
             state: (MEASUREMENT_TONE_CLASS[activeStatus.tone] || MEASUREMENT_TONE_CLASS.neutral).replace(/^is-/, ''),
             text: measurementStatusLabel(activeStatus.headline.scope, activeStatus.headline.status),
+            scoped: measurementStatusScopedLabel(activeStatus.headline.scope, activeStatus.headline.status),
           }
         : current
           ? { state: current.state, text: stateLabel(current.state) }
@@ -914,7 +922,7 @@ export function renderShell(root, store, router, options = {}) {
       // actually showing instead, which is both distinguishable and more
       // useful -- it says where you are, not what kind of page this is.
       const label = isMeasurementStep ? activeMeasurementNavLabel() : (step.title || step.id);
-      const accessibleLabel = badge ? `${label} — ${badge.text}` : label;
+      const accessibleLabel = badge ? `${label} — ${badge.scoped || badge.text}` : label;
       button.setAttribute('aria-label', accessibleLabel);
       // Native hover text cannot be clipped by the narrow collapsed rail.
       // Set unconditionally -- not just when `badge` (a workflow-progress
@@ -931,6 +939,10 @@ export function renderShell(root, store, router, options = {}) {
         const badgeEl = document.createElement('span');
         badgeEl.className = `nav-step-badge is-${badge.state}`;
         badgeEl.textContent = badge.text;
+        if (badge.scoped) {
+          badgeEl.title = badge.scoped;
+          badgeEl.setAttribute('aria-label', badge.scoped);
+        }
         button.appendChild(badgeEl);
       }
       button.addEventListener('click', () => router.navigate(step.id));

@@ -218,3 +218,34 @@ test('V5-NEW-03: two identically-titled, identically-timed restore rows get diff
     cleanup();
   }
 });
+
+test('the next decision for a naming or design check is a button that opens the measurement page', () => {
+  for (const routeId of ['naming', 'design', 'panel']) {
+    const experiment = emptyExperiment();
+    const stub = createDomStub();
+    const { document } = stub.install();
+    patchStubForShell(stub);
+    globalThis.localStorage = { getItem: () => null, setItem: () => {} };
+    globalThis.location = { hash: '', search: '' };
+    const router = createRouter([{ id: 'home', title: 'Home', render() {} }, { id: 'measurement', title: 'Measurement', render() {} }]);
+    const root = document.createElement('div');
+    document.body.appendChild(root);
+    const nextDecision = { id: 'x', label: 'Fix a filename', routeId, measurementId: experiment.assays[0].id };
+    const shell = renderShell(root, createStore(experiment), router, {
+      saveState: { status: 'saved', savedAt: null, error: null },
+      recoveryEntries: [],
+      workflowProgress: { primary: [], assays: [], summary: {}, map: { nextDecision, decisions: [nextDecision], measurements: [] } },
+    });
+    try {
+      const button = root.querySelector('.experiment-compass-next-action');
+      assert.ok(button, `${routeId}: rendered as plain text`);
+      button.click();
+      assert.equal(router.current(), 'measurement');
+    } finally {
+      shell.destroy();
+      stub.restore();
+      delete globalThis.localStorage;
+      delete globalThis.location;
+    }
+  }
+});
